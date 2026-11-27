@@ -2922,7 +2922,87 @@ function opsRenderReservationCalendar(){
  content.innerHTML='<div class="ops-section-head"><div><h3>사무실 예약</h3><p>연간·월간 예약 일정을 확인하고 관리합니다.</p></div><div class="ops-head-actions"></div></div>'+nav+search+body+'<div class="ops-event-legend"><span class="planned">예약 일정</span><small>예약을 선택하면 상세 내용을 수정할 수 있습니다.</small></div>';
 }
 
+function opsTaskColumns(headers){
+ const names=headers.map(h=>String(h||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase());
+ const pick=(exact,pattern)=>{const i=names.findIndex(h=>exact.includes(h));return i>=0?i:names.findIndex(h=>pattern.test(h));};
+ return {owner:pick(['담당','담당자','업무담당자','책임자','owner','assignee'],/^(업무)?담당(자|자명|자이름)?$|^책임자$|^assignee$/),status:pick(['상태','진행상태','업무상태','진행현황','status'],/상태|^진행현황$|^status$/),due:pick(['기한','마감일','완료기한','업무기한','마감기한','due','duedate','deadline'],/기한|마감|완료예정일|목표완료일|처리예정일|^deadline$/)};
+}
+function opsTaskStatus(value){
+ const v=String(value||'').trim().toLowerCase().replace(/\s+/g,'');
+ if(/^(완료|완료됨|종료|완성|done|complete|completed|closed)$/.test(v))return 'done';
+ if(/^(취소|취소됨|cancelled|canceled|cancel)$/.test(v))return 'cancel';
+ if(/^(보류|보류중|중단|onhold|hold|paused)$/.test(v))return 'hold';
+ if(/^(지연|지연중|연체|overdue|delayed)$/.test(v))return 'late';
+ if(/^(진행|진행중|처리중|working|progress|inprogress|ongoing)$/.test(v))return 'progress';
+ if(/^(대기|대기중|예정|미착수|미진행|pending|todo|notstarted)$/.test(v))return 'waiting';
+ return 'other';
+}
+function opsTaskIso(value){
+ const raw=String(value||'').trim();
+ const m=raw.match(/^(20\d{2})[./년 -]\s*(\d{1,2})[./월 -]\s*(\d{1,2})(?:일)?(?:$|[T\s.])/);
+ if(!m)return '';
+ const y=Number(m[1]),mo=Number(m[2]),day=Number(m[3]),d=new Date(Date.UTC(y,mo-1,day));
+ return d.getUTCFullYear()===y&&d.getUTCMonth()===mo-1&&d.getUTCDate()===day?m[1]+'-'+String(mo).padStart(2,'0')+'-'+String(day).padStart(2,'0'):'';
+}
+function opsTaskInfo(row,cols,today){
+ const v=row.values||[],status=String(v[cols.status]||'').trim(),kind=opsTaskStatus(status),due=opsTaskIso(v[cols.due]);
+ return {row,status,kind,due,owner:String(v[cols.owner]||'').trim(),overdue:kind==='late'||(cols.status>=0&&['waiting','progress','hold'].includes(kind)&&!!due&&due<today)};
+}
+let OPS_TASK_FILTER={query:'',owner:'',status:'',sort:'recent',bucket:''};
+function opsTaskToday(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Yangon',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).filter(p=>['year','month','day'].includes(p.type)).reduce((a,p)=>(a[p.type]=p.value,a),{});}
+function opsTaskItems(){
+ const cols=opsTaskColumns(OPS_HEADERS),p=opsTaskToday(),today=p.year+'-'+p.month+'-'+p.day;
+ return OPS_RECORDS.map(row=>opsTaskInfo(row,cols,today));
+}
+function opsTaskRender(){
+ const content=document.getElementById('opsContent');if(!content)return;
+ const cols=opsTaskColumns(OPS_HEADERS),items=opsTaskItems(),f=OPS_TASK_FILTER;
+ const options=(key,label)=>'<option value="">'+label+'</option>'+[...new Set(items.map(x=>x[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko')).map(v=>'<option value="'+E(v)+'">'+E(v)+'</option>').join('');
+ const cards=[['','전체',items.length],...(cols.status>=0?[['waiting','대기',items.filter(x=>x.kind==='waiting').length],['progress','진행 중',items.filter(x=>x.kind==='progress').length],['done','완료',items.filter(x=>x.kind==='done').length],['overdue','지연',items.filter(x=>x.overdue).length]]:[])];
+ content.innerHTML='<div class="ops-task-page"><div class="ops-section-head"><h3>업무관리</h3><div class="ops-head-actions">'+(OPS_READ_ONLY?'':'<button class="btn" onclick="opsOpenForm()">＋ 업무 등록</button>')+'</div></div>'+
+ '<div class="ops-task-kpis">'+cards.map(([key,label,n])=>'<button type="button" data-bucket="'+key+'" class="ops-task-kpi '+(key==='overdue'?'late':'')+'" aria-pressed="false" onclick="opsTaskBucket(this.dataset.bucket)"><span>'+label+'</span><strong>'+n+'</strong></button>').join('')+'</div>'+
+ '<div class="ops-task-tools"><input type="search" id="opsTaskQuery" aria-label="업무 검색" placeholder="업무 내용 검색" oninput="opsTaskApply()">'+
+ (cols.owner>=0?'<select id="opsTaskOwner" aria-label="담당자" onchange="opsTaskApply()">'+options('owner','전체 담당자')+'</select>':'')+
+ (cols.status>=0?'<select id="opsTaskStatus" aria-label="상태" onchange="opsTaskApply()">'+options('status','전체 상태')+'</select>':'')+
+ (cols.due>=0?'<select id="opsTaskSort" aria-label="정렬" onchange="opsTaskApply()"><option value="recent">최신 등록순</option><option value="due">마감일 임박순</option></select>':'')+
+ '<button type="button" class="btn light" onclick="opsTaskReset()">초기화</button><span id="opsTaskCount" aria-live="polite"></span></div>'+
+ '<div class="ops-table-wrap ops-task-table-wrap"><table class="ops-table"><thead><tr>'+OPS_HEADERS.map(h=>'<th>'+E(h)+'</th>').join('')+'<th class="ops-actions-head">관리</th></tr></thead><tbody id="opsRows"></tbody></table></div></div>';
+ for(const [id,key] of [['opsTaskQuery','query'],['opsTaskOwner','owner'],['opsTaskStatus','status'],['opsTaskSort','sort']]){const el=document.getElementById(id);if(el){el.value=f[key];if(el.tagName==='SELECT'&&!el.value)el.selectedIndex=0;}}
+ opsTaskApply();
+}
+function opsTaskBucket(value){
+ OPS_TASK_FILTER.bucket=OPS_TASK_FILTER.bucket===value?'':value;
+ const status=document.getElementById('opsTaskStatus');if(status)status.value='';
+ opsTaskApply();
+}
+function opsTaskReset(){OPS_TASK_FILTER={query:'',owner:'',status:'',sort:'recent',bucket:''};opsTaskRender();}
+function opsTaskApply(){
+ const f=OPS_TASK_FILTER,cols=opsTaskColumns(OPS_HEADERS);
+ f.query=document.getElementById('opsTaskQuery')?.value||'';
+ f.owner=document.getElementById('opsTaskOwner')?.value||'';
+ f.status=document.getElementById('opsTaskStatus')?.value||'';
+ f.sort=document.getElementById('opsTaskSort')?.value||'recent';
+ if(f.status)f.bucket='';
+ const q=f.query.trim().toLowerCase();
+ const all=opsTaskItems(),items=all.filter(x=>(!q||x.row.values.some(v=>String(v||'').toLowerCase().includes(q)))&&(!f.owner||x.owner===f.owner)&&(!f.status||x.status===f.status)&&(!f.bucket||(f.bucket==='overdue'?x.overdue:x.kind===f.bucket)));
+ if(f.sort==='due')items.sort((a,b)=>{const rank=x=>x.kind==='done'||x.kind==='cancel'?2:x.due?0:1;return rank(a)-rank(b)||(a.due||'9999').localeCompare(b.due||'9999');});
+ document.querySelectorAll('.ops-task-kpi').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.bucket===f.bucket)));
+ const count=document.getElementById('opsTaskCount'),tbody=document.getElementById('opsRows');
+ if(count)count.textContent=items.length+'건 / 전체 '+all.length+'건';
+ if(!tbody)return;
+ if(!items.length){tbody.innerHTML='<tr><td colspan="'+(OPS_HEADERS.length+1)+'" class="ops-no-rows">'+(all.length?'검색 조건에 해당하는 업무가 없습니다.':'등록된 업무가 없습니다.')+'</td></tr>';return;}
+ tbody.innerHTML=items.map(x=>{
+ const cells=OPS_HEADERS.map((h,i)=>{
+ const raw=String(x.row.values[i]||''),body=i===cols.status?'<span class="ops-task-status '+x.kind+'">'+E(raw||'미입력')+'</span>':i===cols.due?'<span class="'+(x.overdue?'ops-task-overdue':'')+'">'+E(raw||'—')+'</span>'+(x.overdue&&x.due?'<small class="ops-task-overdue-note">지연</small>':''):E(raw||'');
+ return '<td data-label="'+E(h)+'" title="'+E(raw)+'">'+body+'</td>';
+ }).join('');
+ const n=Number(x.row.rowNumber),actions=OPS_READ_ONLY||!Number.isInteger(n)?'':'<button class="btn light ops-small-btn" onclick="opsOpenForm('+n+')">수정</button><button class="btn danger ops-small-btn" onclick="opsDeleteRecord('+n+')">삭제</button>';
+ return '<tr class="'+(x.overdue?'ops-task-late-row':'')+'">'+cells+'<td data-label="관리" class="ops-actions-cell">'+actions+'</td></tr>';
+ }).join('');
+}
+
 function opsRenderTable(){
+  if(OPS_CURRENT_TAB==='업무관리'){opsTaskRender();return;}
   if(OPS_CURRENT_TAB==='행사관리'){opsRenderEventCalendar();return;}
   if(OPS_CURRENT_TAB==='사무실 예약'){opsRenderReservationCalendar();return;}
   const content=document.getElementById('opsContent');
@@ -3246,10 +3326,16 @@ function opsOpenForm(rowNumber){
   const record=rowNumber?OPS_RECORDS.find(x=>x.rowNumber===rowNumber):null;
   OPS_EDIT_ROW=record?record.rowNumber:null;
   const values=record?record.values:[];
+  const taskCols=OPS_CURRENT_TAB==='업무관리'?opsTaskColumns(OPS_HEADERS):null;
   const fields=OPS_HEADERS.map((h,i)=>{
     const label=E(h),raw=String(values[i]||''),value=E(raw);
     const multiline=/내용|비고|메모|설명|주소|안건|결과|과정|목표|역할|담당업무|기록/i.test(h);
     const isDate=/(날짜|일자|일정일|예약일|사용일|이용일|시작일|종료일|반납일|생년월일|출생일)/i.test(h);
+    if(taskCols&&i===taskCols.status){
+      const choices=[...new Set([...OPS_RECORDS.map(r=>String(r.values[i]||'').trim()).filter(Boolean),'대기','진행','완료','보류','지연'])];
+      return '<div class="ops-field"><label for="opsField'+i+'">'+label+'</label><input id="opsField'+i+'" list="opsTaskStatusChoices" value="'+value+'"><datalist id="opsTaskStatusChoices">'+choices.map(v=>'<option value="'+E(v)+'"></option>').join('')+'</datalist></div>';
+    }
+    if(taskCols&&i===taskCols.due&&(!raw||opsTaskIso(raw)))return '<div class="ops-field"><label for="opsField'+i+'">'+label+'</label><input id="opsField'+i+'" type="date" value="'+E(opsTaskIso(raw))+'"></div>';
     const isEventRange=OPS_CURRENT_TAB==='행사관리'&&/(날짜|일정일)/i.test(h);
     if(isEventRange){
       const range=opsEventDateRange(raw),start=opsDateIso(range?.start||raw),end=opsDateIso(range?.end||range?.start||raw);
@@ -3259,7 +3345,7 @@ function opsOpenForm(rowNumber){
       (multiline?'<textarea id="opsField'+i+'" rows="3">'+value+'</textarea>':'<input id="opsField'+i+'" type="'+(isDate?'date':'text')+'" value="'+(isDate?E(opsDateIso(raw)):value)+'">')+'</div>';
   }).join('');
   document.getElementById('opsContent').innerHTML=
-    '<div class="ops-form-panel"><div class="ops-section-head"><div><div class="admin-kicker">DATA ENTRY</div><h3>'+(record?'항목 수정':'새 항목 등록')+'</h3><p>'+E(OPS_CURRENT_TAB)+'</p></div><div class="ops-head-actions">'+(OPS_CURRENT_TAB==='회원명단'?'<button class="btn light" onclick="opsRenderHR()">← 인사관리</button>':'')+(OPS_CURRENT_TAB==='사무실 예약'&&record?'<button type="button" class="btn danger" onclick="opsDeleteRecord('+record.rowNumber+')">예약 삭제</button>':'')+'<button class="btn light" onclick="opsRenderTable()">목록으로</button></div></div>'+
+    '<div class="ops-form-panel"><div class="ops-section-head"><div><div class="admin-kicker">DATA ENTRY</div><h3>'+(OPS_CURRENT_TAB==='업무관리'?(record?'업무 수정':'업무 등록'):(record?'항목 수정':'새 항목 등록'))+'</h3><p>'+E(OPS_CURRENT_TAB)+'</p></div><div class="ops-head-actions">'+(OPS_CURRENT_TAB==='회원명단'?'<button class="btn light" onclick="opsRenderHR()">← 인사관리</button>':'')+(OPS_CURRENT_TAB==='사무실 예약'&&record?'<button type="button" class="btn danger" onclick="opsDeleteRecord('+record.rowNumber+')">예약 삭제</button>':'')+'<button class="btn light" onclick="opsRenderTable()">목록으로</button></div></div>'+
     '<form class="ops-form-grid" onsubmit="event.preventDefault();opsSaveRecord()">'+fields+
     '<div class="ops-form-actions"><button type="button" class="btn light" onclick="opsRenderTable()">취소</button><button type="submit" class="btn">저장</button></div></form></div>';
 }
@@ -4170,6 +4256,27 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.se
 </style><style id="gmc-org-map-style">
 .org-mk-breakdown{display:grid;gap:3px;margin-top:8px;color:#71808d;font-size:11px}.org-mk-breakdown span{display:flex;justify-content:space-between;gap:8px}.org-mk-breakdown b{color:#17344f}
 .org-region-map{margin-top:12px;padding:10px;background:#f8fafb;border:1px solid #e7edf1;border-radius:10px}.org-region-map #orgRegionLeaflet{width:100%;height:360px;border-radius:8px;overflow:hidden;background:#edf2f5;z-index:0}.org-region-map p{margin:7px 2px 0;color:#87939d;font-size:11px;line-height:1.5}.org-region-map .leaflet-popup-content{font-size:13px}
+</style>
+<style id="gmc-task-management-improvement">
+#opsContent .ops-task-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;margin:0 0 14px}
+#opsContent .ops-task-kpi{appearance:none;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:75px;padding:12px 14px;border:1px solid #dfe7ed;border-radius:10px;background:#fff;color:#17344f;cursor:pointer;text-align:left;font:inherit}
+#opsContent .ops-task-kpi span{font-size:12px;color:#526b7c;font-weight:600}
+#opsContent .ops-task-kpi strong{font-size:25px;line-height:1.1}
+#opsContent .ops-task-kpi[aria-pressed="true"]{border-color:#315a79;background:#eff5fa;box-shadow:inset 0 0 0 1px #315a79}
+#opsContent .ops-task-kpi.late strong,#opsContent .ops-task-overdue,#opsContent .ops-task-overdue-note{color:#a52b30;font-weight:700}
+#opsContent .ops-task-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+#opsContent .ops-task-tools input,#opsContent .ops-task-tools select{min-width:0;min-height:42px;border:1px solid #dfe7ed;border-radius:8px;padding:8px 10px;background:#fff;color:#17344f;font:inherit}
+#opsContent .ops-task-tools input{flex:1 1 210px}
+#opsContent .ops-task-tools select{flex:0 1 165px}
+#opsContent #opsTaskCount{margin-left:auto;font-size:12px;color:#526b7c;white-space:nowrap}
+#opsContent .ops-task-status{display:inline-block;border-radius:6px;padding:3px 8px;font-size:12px;font-weight:700;background:#eef1f4;color:#485b6a;white-space:normal}
+#opsContent .ops-task-status.done{background:#e6f3eb;color:#216542}
+#opsContent .ops-task-status.progress{background:#e8f1fa;color:#205985}
+#opsContent .ops-task-status.late{background:#fbe8e8;color:#a52b30}
+#opsContent .ops-task-status.hold{background:#f8f0de;color:#805b19}
+#opsContent .ops-task-overdue-note{display:block;font-size:11px}
+#opsContent .ops-task-late-row td:first-child{border-left:3px solid #b94a4e}
+@media(max-width:700px){#opsContent .ops-task-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}#opsContent .ops-task-kpi{min-height:67px;padding:9px}#opsContent .ops-task-kpi strong{font-size:22px}#opsContent .ops-task-tools input{flex:1 0 100%;width:100%;font-size:16px}#opsContent .ops-task-tools select{flex:1 1 42%;max-width:100%;font-size:14px}#opsContent .ops-task-late-row{border-left:3px solid #b94a4e!important}#opsContent .ops-task-late-row td:first-child{border-left:0!important}}
 </style>
 <style id="gmc-ops-full-page-scroll">
 /* 운영 메뉴의 목록은 내부 세로 스크롤 대신 페이지 전체가 아래로 이어지도록 표시 */
