@@ -1,0 +1,34 @@
+name: Supabase Edge API check
+
+on:
+  push:
+    branches:
+      - main
+      - supabase-cutover-check
+    paths:
+      - "index.html"
+      - "api/index.js"
+      - "_redirects"
+      - "supabase/functions/**"
+      - ".github/workflows/supabase-edge-check.yml"
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Edge Function health
+        run: |
+          response="$(curl --fail --silent --show-error --retry 3 --retry-all-errors 'https://xbhhvednczztiafmqrft.supabase.co/functions/v1/gmc-api?health=1')"
+          echo "$response"
+          echo "$response" | grep -F '"service":"gmc-supabase-edge"'
+
+      - name: Check login error handling
+        run: |
+          response="$(curl --fail --silent --show-error --retry 3 --retry-all-errors \
+            -H 'content-type: application/json' \
+            --data '{"action":"login","args":["__gmc_edge_probe__","invalid-password"]}' \
+            'https://xbhhvednczztiafmqrft.supabase.co/functions/v1/gmc-api')"
+          echo "$response"
+          echo "$response" | grep -F '"ok":false'
+

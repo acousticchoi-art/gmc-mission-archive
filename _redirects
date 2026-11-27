@@ -1,2 +1,3 @@
-/api https://gmc-mission-archive.tyzm.workers.dev/api 200
-/api/* https://gmc-mission-archive.tyzm.workers.dev/api/:splat 200
+/api https://xbhhvednczztiafmqrft.supabase.co/functions/v1/gmc-api 200
+/api/* https://xbhhvednczztiafmqrft.supabase.co/functions/v1/gmc-api/:splat 200
+

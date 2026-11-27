@@ -1,4 +1,4 @@
-const WORKER_API = process.env.GMC_WORKER_API_URL || 'https://gmc-mission-archive.tyzm.workers.dev/api';
+const WORKER_API = process.env.GMC_API_URL || 'https://xbhhvednczztiafmqrft.supabase.co/functions/v1/gmc-api';
 
 function allowedGoogleUrl(value) {
   let url;
@@ -151,3 +151,4 @@ module.exports = async (req, res) => {
 
 
 module.exports.config = { api: { bodyParser: false } };
+
