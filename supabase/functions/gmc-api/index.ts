@@ -53,6 +53,7 @@ async function one(table: string, query: string) { return (await rows(table, `${
 async function insert(table: string, value: any) { return await db(table, { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(value) }); }
 async function update(table: string, query: string, value: any) { return await db(`${table}?${query}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(value) }); }
 async function remove(table: string, query: string) { return await db(`${table}?${query}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); }
+async function rpc(name: string, value: any) { return await db(`rpc/${name}`, { method: 'POST', body: JSON.stringify(value) }); }
 
 function userPublic(u: any) { return { id: u.id, name: u.name, username: u.username, email: u.email || '', branch: u.branch || '', role: u.role, firstLogin: !!u.first_login }; }
 async function findUserById(id: string) { return await one('gmc_app_users', `id=eq.${encodeURIComponent(id)}&select=*`); }
@@ -98,6 +99,8 @@ const OPS: Record<string, OpsConfig> = {
   '결제 요청서': { table: 'gmc_payment_requests', key: 'id', headers: ['요청ID','요청일','요청자','부서','합계','상태','요청내용','저장일'], columns: ['id','request_date_text','requester','department','totals_text','status','request_data','saved_at_text'] },
 };
 const OPS_NAMES = Object.keys(OPS);
+const SOURCE_ROW_KEY_TABLES = new Set(['gmc_members','gmc_mk_members','gmc_mission_coordinators','gmc_events','gmc_office_reservations','gmc_tasks','gmc_committee_members']);
+const BACKUP_TABLES = ['gmc_app_users','gmc_materials','gmc_favorites','gmc_comments','gmc_recent_views','gmc_login_history',...Object.values(OPS).map(x=>x.table),'gmc_families','gmc_unit_movements'];
 function val(v: any) { return v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); }
 async function opsRows(name: string) {
   const c = OPS[name]; if (!c) throw new Error('허용되지 않은 운영 탭입니다.');
@@ -123,8 +126,8 @@ async function saveFamilies(records: any[]) {
       if (a.length !== b.length || a.some((v: string, i: number) => v !== b[i])) throw new Error(`이력이 연결된 가족(${id})의 구성원 또는 가족ID는 변경할 수 없습니다.`);
     }
   }
-  await remove('gmc_families', 'id=gt.0');
-  if (records.length) await insert('gmc_families', records.map(x => ({ family_id: safe(x.familyId), member_name: safe(x.name), relationship: safe(x.relationship), is_head: !!x.isHead, source_data: {} })));
+  const payload = records.map(x => ({ family_id: safe(x.familyId), member_name: safe(x.name), relationship: safe(x.relationship), is_head: !!x.isHead, source_data: {} }));
+  await rpc('gmc_replace_families', { p_records: payload });
 }
 async function familyRecords() { return (await rows('gmc_families', 'select=*&order=family_id.asc,id.asc')).map((x: any) => ({ familyId: x.family_id, name: x.member_name, relationship: x.relationship || '', isHead: !!x.is_head })); }
 async function autoFamilies() {
@@ -141,12 +144,88 @@ async function autoFamilies() {
   return { families: new Set(records.map(x => x.familyId)).size, members: records.length, unassigned: members.filter((m: any) => !byName.has(m.name)).map((m: any) => m.name) };
 }
 
-async function api(action: string, args: any[]) {
+function validateBackup(value: any) {
+  if (!value || value.format !== 'GMC-Mission-Archive-Supabase-Backup' || value.version !== 2 || !value.tables || typeof value.tables !== 'object') throw new Error('GMC Supabase 백업 파일이 아니거나 버전이 맞지 않습니다.');
+  let total = 0;
+  for (const table of [...new Set(BACKUP_TABLES)]) {
+    const data = value.tables[table];
+    if (!Array.isArray(data) || data.length > 200000 || data.some((row: any) => !row || typeof row !== 'object' || Array.isArray(row))) throw new Error(`백업 테이블 형식이 올바르지 않습니다: ${table}`);
+    total += data.length;
+  }
+  if (total > 500000) throw new Error('백업 데이터 행 수가 너무 많습니다.');
+  if (!value.tables.gmc_app_users.some((u: any) => u.role === '관리자' && u.status === '활성' && u.id && u.username && u.password_hash && u.password_salt)) throw new Error('활성 관리자 계정이 없는 백업은 복원할 수 없습니다.');
+  return value;
+}
+
+async function repairFamilyGroups() {
+  const records = await familyRecords();
+  if (!records.length) throw new Error('가족관리 데이터가 없습니다. 먼저 가족 자동 등록을 진행하세요.');
+  const [members, mks] = await Promise.all([
+    rows('gmc_members', 'select=name'),
+    rows('gmc_mk_members', 'select=missionary_parents,name'),
+  ]);
+  const roster = new Set(members.map((x: any) => safe(x.name).trim()).filter(Boolean));
+  const splitParent = (v: unknown) => safe(v).split(/[·ㆍ,/、&＋+및]+/).map(x => x.trim()).filter(Boolean);
+  const byName = new Map(records.map((x: any) => [x.name, x]));
+  const pairs = new Map<string, string[]>();
+  for (const mk of mks) {
+    const pair = splitParent(mk.missionary_parents).filter(n => roster.has(n));
+    if (pair.length === 2) pairs.set([...pair].sort().join('||'), pair);
+  }
+  const parent = new Map(records.map((x: any) => [x.familyId, x.familyId]));
+  const find = (x: string): string => {
+    let p = parent.get(x) || x;
+    while (p !== parent.get(p)) p = parent.get(p) || p;
+    let q = x;
+    while (parent.has(q) && parent.get(q) !== p) { const n = parent.get(q)!; parent.set(q, p); q = n; }
+    return p;
+  };
+  let merged = 0, added = 0;
+  for (const pair of pairs.values()) {
+    const a: any = byName.get(pair[0]), b: any = byName.get(pair[1]);
+    if (a && b) {
+      const fa = find(a.familyId), fb = find(b.familyId);
+      if (fa !== fb) { parent.set(fb, fa); merged++; }
+    } else if (a && !b) {
+      const item = { familyId: find(a.familyId), name: pair[1], relationship: '배우자', isHead: false };
+      records.push(item); byName.set(pair[1], item); added++;
+    } else if (b && !a) {
+      const item = { familyId: find(b.familyId), name: pair[0], relationship: '배우자', isHead: false };
+      records.push(item); byName.set(pair[0], item); added++;
+    }
+  }
+  const buckets = new Map<string, any[]>();
+  for (const item of records) { const id = find(item.familyId); if (!buckets.has(id)) buckets.set(id, []); buckets.get(id)!.push(item); }
+  const output: any[] = [];
+  for (const group of buckets.values()) {
+    const id = find(group[0].familyId);
+    const unique = new Map<string, any>();
+    for (const item of group) {
+      const old = unique.get(item.name);
+      if (!old) unique.set(item.name, { ...item });
+      else { old.isHead = old.isHead || item.isHead; if (item.relationship === '자녀') old.relationship = '자녀'; }
+    }
+    const family = [...unique.values()];
+    const head = family.find(x => x.isHead) || family.find(x => x.relationship === '본인') || family[0];
+    for (const item of family) output.push({ ...item, familyId: id, isHead: item.name === head.name, relationship: item.name === head.name ? '본인' : (item.relationship === '자녀' ? '자녀' : '배우자') });
+  }
+  await saveFamilies(output);
+  return { merged, added, families: buckets.size, members: output.length };
+}
+
+async function api(action: string, args: any[], context: { clientIp?: string } = {}) {
   switch (action) {
     case 'login': {
       const username = safe(args[0]).trim().toLowerCase();
+      const rateKey = await digest(`${username}|${safe(context.clientIp) || 'unknown'}`);
+      const blockedFor = Number(await rpc('gmc_login_rate_status', { p_identifier_hash: rateKey }) || 0);
+      if (blockedFor > 0) return { ok: false, message: `로그인 시도가 너무 많습니다. ${Math.ceil(blockedFor / 60)}분 후 다시 시도해주세요.` };
       const u = await one('gmc_app_users', `username=ilike.${encodeURIComponent(username)}&select=*`);
-      if (!u || u.status !== '활성' || !eq(await digest(u.password_salt + safe(args[1])), u.password_hash)) return { ok: false, message: '아이디 또는 비밀번호가 올바르지 않습니다.' };
+      if (!u || u.status !== '활성' || !eq(await digest(u.password_salt + safe(args[1])), u.password_hash)) {
+        const retryAfter = Number(await rpc('gmc_login_rate_failure', { p_identifier_hash: rateKey }) || 0);
+        return { ok: false, message: retryAfter > 0 ? `로그인 시도가 너무 많습니다. ${Math.ceil(retryAfter / 60)}분 후 다시 시도해주세요.` : '아이디 또는 비밀번호가 올바르지 않습니다.' };
+      }
+      await rpc('gmc_login_rate_clear', { p_identifier_hash: rateKey });
       const at = nowText(); await update('gmc_app_users', `id=eq.${encodeURIComponent(u.id)}`, { last_login_at: at });
       const loginEventId = `L-${Date.now()}-${crypto.randomUUID()}`;
       await insert('gmc_login_history', { source_id: loginEventId, source_row_key: `supabase:login:${loginEventId}`, user_id: u.id, name: u.name, username: u.username, role: u.role, branch: u.branch, logged_in_at_text: at, source_data: {} });
@@ -193,19 +272,19 @@ async function api(action: string, args: any[]) {
     case 'resetUserPassword': { await admin(args[0]); validatePassword(args[2]); const salt = crypto.randomUUID().replace(/-/g,''); await update('gmc_app_users', `id=eq.${encodeURIComponent(args[1])}`, { password_salt: salt, password_hash: await digest(salt + args[2]), first_login: true }); return { ok: true }; }
     case 'dashboard': { await admin(args[0]); const us = await rows('gmc_app_users','select=status'); const ms = await rows('gmc_materials','select=status,view_count'); return { ok: true, stats: { users: us.length, activeUsers: us.filter((x:any)=>x.status==='활성').length, materials: ms.filter((x:any)=>x.status==='공개').length, views: ms.reduce((a:number,x:any)=>a+Number(x.view_count||0),0) } }; }
     case 'backupStatus': { await admin(args[0]); const names: any = { '회원':'gmc_app_users','자료':'gmc_materials','즐겨찾기':'gmc_favorites','댓글':'gmc_comments','최근본자료':'gmc_recent_views','로그인이력':'gmc_login_history' }; const counts: any = {}; for (const [k,t] of Object.entries(names)) counts[k] = (await rows(t as string,'select=*&limit=10000')).length; return { ok: true, counts }; }
-    case 'exportBackup': { await admin(args[0]); const tables = ['gmc_app_users','gmc_materials','gmc_favorites','gmc_comments','gmc_recent_views','gmc_login_history',...Object.values(OPS).map(x=>x.table),'gmc_families','gmc_unit_movements']; const data: any = {}; for (const t of [...new Set(tables)]) data[t] = await rows(t,'select=*&limit=10000'); return { ok: true, backup: { format:'GMC-Mission-Archive-Supabase-Backup', version:2, createdAt:nowText(), tables:data } }; }
-    case 'restoreBackup': throw new Error('Supabase 전환 후 복원은 데이터 보호를 위해 관리자 DB 복원 절차로만 지원합니다.');
+    case 'exportBackup': { await admin(args[0]); const data: any = {}; for (const t of [...new Set(BACKUP_TABLES)]) data[t] = await rows(t,'select=*&limit=10000'); return { ok: true, backup: { format:'GMC-Mission-Archive-Supabase-Backup', version:2, createdAt:nowText(), tables:data } }; }
+    case 'restoreBackup': { await admin(args[0]); const backup = validateBackup(args[1]); await rpc('gmc_restore_backup', { p_backup: backup }); return { ok: true, message: 'Supabase 백업 데이터를 안전하게 복원했습니다.' }; }
     case 'opsListTabs': { await admin(args[0]); return { ok: true, tabs: OPS_NAMES.map(name => ({ name, exists: true, hidden: false })), serviceAccountEmail: '' }; }
     case 'opsDashboardData': { await admin(args[0]); const sections = []; for (const name of OPS_NAMES) sections.push(opsSection(name, await opsRows(name))); return { ok: true, sections }; }
     case 'opsListRows': { await admin(args[0]); const name = safe(args[1]), x = await opsRows(name); return { ok: true, ...opsSection(name,x), matrix: [x.headers,...x.records.map((r:any)=>r.values)], readOnly:false }; }
     case 'opsSetHeaders': { await admin(args[0]); throw new Error('Supabase에서는 열 구조가 고정되어 있습니다.'); }
-    case 'opsCreateRow': { await admin(args[0]); const name = safe(args[1]), x = await opsRows(name), c = x.config, values = Array.isArray(args[2]) ? args[2] : []; const payload: any = { source_data: {}, source_row_key: `supabase:${name}:${crypto.randomUUID()}` }; c.columns.forEach((k,i)=>payload[k]=coerce(c,k,values[i]??'')); if (c.key === 'management_number' && !payload.management_number) payload.management_number = `INV-${Date.now()}`; if (c.key === 'branch' && !payload.branch) throw new Error('지부명을 입력하세요.'); if (c.key === 'id' && ['gmc_payment_requests'].includes(c.table) && !payload.id) payload.id = `P${Date.now()}`; await insert(c.table,payload); return { ok:true }; }
+    case 'opsCreateRow': { await admin(args[0]); const name = safe(args[1]), x = await opsRows(name), c = x.config, values = Array.isArray(args[2]) ? args[2] : []; const payload: any = { source_data: {} }; if (SOURCE_ROW_KEY_TABLES.has(c.table)) payload.source_row_key = `supabase:${name}:${crypto.randomUUID()}`; c.columns.forEach((k,i)=>payload[k]=coerce(c,k,values[i]??'')); if (c.key === 'management_number' && !payload.management_number) payload.management_number = `INV-${Date.now()}`; if (c.key === 'branch' && !payload.branch) throw new Error('지부명을 입력하세요.'); if (c.key === 'id' && ['gmc_payment_requests'].includes(c.table) && !payload.id) payload.id = `P${Date.now()}`; await insert(c.table,payload); return { ok:true }; }
     case 'opsUpdateRow': { await admin(args[0]); const name=safe(args[1]),x=await opsRows(name),rec=x.records[Number(args[2])-2]; if(!rec)throw new Error('수정할 행을 찾지 못했습니다.'); const values=Array.isArray(args[3])?args[3]:[],payload:any={}; x.config.columns.forEach((k,i)=>payload[k]=coerce(x.config,k,values[i]??'')); await update(x.config.table,`${x.config.key}=eq.${encodeURIComponent(rec.key)}`,payload); return {ok:true}; }
     case 'opsDeleteRow': { await admin(args[0]); const name=safe(args[1]),x=await opsRows(name),rec=x.records[Number(args[2])-2]; if(!rec)throw new Error('삭제할 행을 찾지 못했습니다.'); if(name==='회원명단'){const family=await rows('gmc_families',`member_name=eq.${encodeURIComponent(rec.values[3])}&select=family_id`);if(family.length){const ids=family.map((f:any)=>f.family_id);const mv=await rows('gmc_unit_movements','select=family_id');if(mv.some((m:any)=>ids.includes(m.family_id)))throw new Error('이 회원의 가족 이력이 연결되어 있어 삭제할 수 없습니다.');}} await remove(x.config.table,`${x.config.key}=eq.${encodeURIComponent(rec.key)}`); return {ok:true}; }
     case 'hrGetFamilies': { await admin(args[0]); return {ok:true,records:await familyRecords()}; }
     case 'hrSaveFamilies': { await admin(args[0]); await saveFamilies(Array.isArray(args[1])?args[1]:[]); return {ok:true,count:(args[1]||[]).length}; }
     case 'hrAutoBuildFamilies': { await admin(args[0]); return {ok:true,...await autoFamilies()}; }
-    case 'hrRepairFamilyGroups': { await admin(args[0]); const records=await familyRecords(); await saveFamilies(records); return {ok:true,merged:0,added:0,families:new Set(records.map((x:any)=>x.familyId)).size,members:records.length}; }
+    case 'hrRepairFamilyGroups': { await admin(args[0]); return {ok:true,...await repairFamilyGroups()}; }
     case 'hrGetOverview': { await admin(args[0]); const m=await opsRows('회원명단'),mk=await opsRows('MK 명단'),co=await opsRows('운영위원회'); return {ok:true,members:opsSection('회원명단',m),mk:opsSection('MK 명단',mk),committee:opsSection('운영위원회',co),families:await familyRecords()}; }
     case 'unitMovementGet': { await admin(args[0]); const data=await rows('gmc_unit_movements',`family_id=eq.${encodeURIComponent(args[1])}&select=*&order=id.asc`); return {ok:true,records:data.map((x:any)=>({id:x.id,type:x.movement_type,startDate:x.start_date_text,endDate:x.end_date_text,returnDate:x.departure_date_text,backDate:x.return_date_text,purpose:x.purpose,note:x.notes}))}; }
     case 'unitMovementSave': { await admin(args[0]); const id=safe(args[1]),records=Array.isArray(args[2])?args[2]:[]; const old=await rows('gmc_unit_movements',`family_id=eq.${encodeURIComponent(id)}&select=id`); if(old.length&&!records.length)throw new Error('기존 이력 전체를 빈 목록으로 삭제할 수 없습니다.'); await remove('gmc_unit_movements',`family_id=eq.${encodeURIComponent(id)}`); if(records.length)await insert('gmc_unit_movements',records.map((x:any)=>({id:safe(x.id)||`U${crypto.randomUUID().slice(0,8)}`,family_id:id,movement_type:safe(x.type),start_date_text:safe(x.startDate),end_date_text:safe(x.endDate),departure_date_text:safe(x.returnDate),return_date_text:safe(x.backDate),purpose:safe(x.purpose),notes:safe(x.note),updated_at_text:nowText(),source_data:{}}))); return {ok:true}; }
@@ -224,7 +303,7 @@ Deno.serve(async (request: Request) => {
     try { await session(url.searchParams.get('token')); const r=await one('gmc_materials',`id=eq.${encodeURIComponent(id)}&status=eq.%EA%B3%B5%EA%B0%9C&select=drive_file_id`); if(!r)throw new Error('자료를 찾을 수 없습니다.'); return Response.redirect(safe(r.drive_file_id),302); } catch(e) { return new Response(safe((e as Error).message),{status:401,headers:cors}); }
   }
   if (request.method !== 'POST') return json({ok:false,message:'POST only'},405);
-  try { const body=await request.json(); return json(await api(safe(body.action),Array.isArray(body.args)?body.args:[])); }
+  try { const body=await request.json(); return json(await api(safe(body.action),Array.isArray(body.args)?body.args:[],{ clientIp: safe(request.headers.get('x-gmc-client-ip') || request.headers.get('x-forwarded-for')).split(',')[0].trim() })); }
   catch(e){ return json({ok:false,message:safe((e as Error)?.message||e)},400); }
 });
 

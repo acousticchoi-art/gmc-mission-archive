@@ -137,7 +137,10 @@ module.exports = async (req, res) => {
 
     const { response: upstream, upstreamText } = await fetchTextWithTimeout(WORKER_API, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        'x-gmc-client-ip': String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim()
+      },
       body: JSON.stringify(body || {})
     }, 30000);
 
