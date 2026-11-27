@@ -82,7 +82,7 @@ async function nextId(table: string, column: string, prefix: string) {
 function material(r: any) {
   const link = safe(r.drive_file_id);
   const direct = /^https:\/\//i.test(link) ? link : (link ? `https://drive.google.com/file/d/${encodeURIComponent(link)}/view` : '');
-  return { id: r.id, title: r.title, description: r.description || '', category: r.category || '', language: r.language || '', author: r.author || '', year: r.publication_year || '', driveId: link, fileName: r.file_name || '', fileType: r.material_type || '', date: r.registered_at || '', status: r.status, views: Number(r.view_count || 0), viewUrl: direct, downloadUrl: direct };
+  return { id: r.id, title: r.title, description: r.description || '', category: r.category || '', language: r.language || '', author: r.author || '', year: r.publication_year || '', driveId: link, fileName: r.file_name || '', fileType: r.material_type || '', date: r.registered_at || '', status: r.status, views: Number(r.view_count || 0), commentCount: Number(r.comment_count || 0), favorite: !!r.favorite, favoritedAt: r.favorited_at || '', viewedAt: r.viewed_at || '', viewUrl: direct, downloadUrl: direct };
 }
 
 type OpsConfig = { table: string; key: string; headers: string[]; columns: string[]; order?: string };
@@ -235,6 +235,7 @@ async function api(action: string, args: any[], context: { clientIp?: string } =
       await update('gmc_app_users', `id=eq.${encodeURIComponent(s.uid)}`, { password_salt: salt, password_hash: hash, first_login: false }); return { ok: true };
     }
     case 'categories': { await session(args[0]); const c = await rows('gmc_categories', 'enabled=eq.true&select=name&order=name.asc'); return { ok: true, categories: c.map((x: any) => x.name) }; }
+    case 'homeData': { const s = await session(args[0]); const data = await rpc('gmc_home_data', { p_user_id: s.uid }); const materials = Array.isArray(data?.materials) ? data.materials.map(material) : []; return { ok: true, categories: data?.categories || [], materials, favoriteIds: materials.filter((x: any) => x.favorite).map((x: any) => x.id) }; }
     case 'listMaterials': {
       const s = await session(args[0]); const f = args[1] || {}; let data = await rows('gmc_materials', 'status=eq.%EA%B3%B5%EA%B0%9C&select=*&order=registered_at.desc');
       const q = safe(f.q).toLowerCase(), cat = safe(f.category); if (q) data = data.filter((r: any) => [r.title,r.description,r.author,r.file_name].some(v => safe(v).toLowerCase().includes(q))); if (cat) data = data.filter((r: any) => safe(r.category).includes(cat));
@@ -242,14 +243,13 @@ async function api(action: string, args: any[], context: { clientIp?: string } =
       return { ok: true, materials: data.map((x: any) => ({ ...material(x), favorite: fs.has(x.id) })) };
     }
     case 'getMaterial': {
-      const s = await session(args[0]); const r = await one('gmc_materials', `id=eq.${encodeURIComponent(args[1])}&status=eq.%EA%B3%B5%EA%B0%9C&select=*`); if (!r) throw new Error('자료를 찾을 수 없습니다.');
-      await update('gmc_materials', `id=eq.${encodeURIComponent(r.id)}`, { view_count: Number(r.view_count || 0) + 1 });
+      const s = await session(args[0]);
       const viewEventId = `R-${Date.now()}-${crypto.randomUUID()}`;
-      await insert('gmc_recent_views', { source_id: viewEventId, source_row_key: `supabase:view:${viewEventId}`, user_id: s.uid, material_id: r.id, viewed_at_text: nowText(), source_data: {} });
-      return { ok: true, material: { ...material(r), views: Number(r.view_count || 0) + 1 } };
+      const r = await rpc('gmc_open_material', { p_user_id: s.uid, p_material_id: safe(args[1]), p_view_id: viewEventId, p_viewed_at: nowText() });
+      return { ok: true, material: material(r) };
     }
-    case 'listRecentViews': { const s = await session(args[0]); const v = await rows('gmc_recent_views', `user_id=eq.${encodeURIComponent(s.uid)}&select=material_id,viewed_at_text&order=id.desc&limit=100`); const ms = await rows('gmc_materials', 'status=eq.%EA%B3%B5%EA%B0%9C&select=*'); const map = new Map(ms.map((x: any) => [x.id, x])); return { ok: true, materials: v.filter((x: any) => map.has(x.material_id)).map((x: any) => ({ ...material(map.get(x.material_id)), viewedAt: x.viewed_at_text })) }; }
-    case 'listFavorites': { const s = await session(args[0]); const f = await rows('gmc_favorites', `user_id=eq.${encodeURIComponent(s.uid)}&select=material_id,created_at_text&order=id.desc`); const ms = await rows('gmc_materials', 'status=eq.%EA%B3%B5%EA%B0%9C&select=*'); const map = new Map(ms.map((x: any) => [x.id, x])); return { ok: true, materials: f.filter((x: any) => map.has(x.material_id)).map((x: any) => ({ ...material(map.get(x.material_id)), favorite: true, favoritedAt: x.created_at_text })) }; }
+    case 'listRecentViews': { const s = await session(args[0]); const data = await rpc('gmc_saved_materials', { p_user_id: s.uid, p_kind: 'recent' }); return { ok: true, materials: (Array.isArray(data) ? data : []).map(material) }; }
+    case 'listFavorites': { const s = await session(args[0]); const data = await rpc('gmc_saved_materials', { p_user_id: s.uid, p_kind: 'favorite' }); const materials = (Array.isArray(data) ? data : []).map(material); return { ok: true, materials, ids: materials.map((x: any) => x.id) }; }
     case 'addFavorite': { const s = await session(args[0]); const id = safe(args[1]); if (!await one('gmc_favorites', `user_id=eq.${encodeURIComponent(s.uid)}&material_id=eq.${encodeURIComponent(id)}&select=id`)) await insert('gmc_favorites', { id: await nextId('gmc_favorites','id','F'), user_id: s.uid, material_id: id, created_at_text: nowText(), source_data: {} }); return { ok: true }; }
     case 'removeFavorite': { const s = await session(args[0]); await remove('gmc_favorites', `user_id=eq.${encodeURIComponent(s.uid)}&material_id=eq.${encodeURIComponent(args[1])}`); return { ok: true }; }
     case 'listComments': { await session(args[0]); const data = await rows('gmc_comments', `material_id=eq.${encodeURIComponent(args[1])}&select=*&order=id.desc`); return { ok: true, comments: data.map((x: any) => ({ id: x.id, materialId: x.material_id, userId: x.author_id, author: x.author_name, text: x.body, createdAt: x.created_at_text, updatedAt: x.updated_at_text })) }; }
