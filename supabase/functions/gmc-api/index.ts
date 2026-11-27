@@ -218,18 +218,13 @@ async function api(action: string, args: any[], context: { clientIp?: string } =
     case 'login': {
       const username = safe(args[0]).trim().toLowerCase();
       const rateKey = await digest(`${username}|${safe(context.clientIp) || 'unknown'}`);
-      const blockedFor = Number(await rpc('gmc_login_rate_status', { p_identifier_hash: rateKey }) || 0);
-      if (blockedFor > 0) return { ok: false, message: `로그인 시도가 너무 많습니다. ${Math.ceil(blockedFor / 60)}분 후 다시 시도해주세요.` };
-      const u = await one('gmc_app_users', `username=ilike.${encodeURIComponent(username)}&select=*`);
-      if (!u || u.status !== '활성' || !eq(await digest(u.password_salt + safe(args[1])), u.password_hash)) {
-        const retryAfter = Number(await rpc('gmc_login_rate_failure', { p_identifier_hash: rateKey }) || 0);
+      const result = await rpc('gmc_login', { p_username: username, p_password: safe(args[1]), p_identifier_hash: rateKey });
+      if (!result?.ok) {
+        const retryAfter = Number(result?.retryAfter || 0);
         return { ok: false, message: retryAfter > 0 ? `로그인 시도가 너무 많습니다. ${Math.ceil(retryAfter / 60)}분 후 다시 시도해주세요.` : '아이디 또는 비밀번호가 올바르지 않습니다.' };
       }
-      await rpc('gmc_login_rate_clear', { p_identifier_hash: rateKey });
-      const at = nowText(); await update('gmc_app_users', `id=eq.${encodeURIComponent(u.id)}`, { last_login_at: at });
-      const loginEventId = `L-${Date.now()}-${crypto.randomUUID()}`;
-      await insert('gmc_login_history', { source_id: loginEventId, source_row_key: `supabase:login:${loginEventId}`, user_id: u.id, name: u.name, username: u.username, role: u.role, branch: u.branch, logged_in_at_text: at, source_data: {} });
-      return { ok: true, token: await makeSession({ ...u, last_login_at: at }), user: userPublic(u) };
+      const u = result.user;
+      return { ok: true, token: await makeSession(u), user: userPublic(u) };
     }
     case 'logout': return { ok: true };
     case 'me': { const s = await session(args[0]); return { ok: true, user: userPublic(s.user) }; }
