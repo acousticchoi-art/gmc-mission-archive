@@ -1892,11 +1892,49 @@ html body #app>.container.ops-page{font-family:inherit;color:#263b4d}
 .material-register-form #uploadmsg{width:100%}
 .material-register-form #uploadmsg:empty{display:none}
 .material-register-form .category-picker{display:flex;flex-wrap:wrap;gap:8px}
+
+/* Header navigation: one quiet visual system with a clear current-page marker. */
+header nav{gap:3px!important}
+header nav button.nav-link,
+header nav button.nav-link.my-material-nav,
+header nav button.nav-link.ops-nav{
+  position:relative;
+  min-height:44px;
+  margin:0!important;
+  padding:10px 11px 9px!important;
+  border:0!important;
+  border-bottom:2px solid transparent!important;
+  border-radius:0!important;
+  background:transparent!important;
+  color:#66747f!important;
+  font-size:14px!important;
+  line-height:1.2!important;
+  font-weight:600!important;
+  white-space:nowrap;
+  box-shadow:none!important;
+}
+header nav button.nav-link:hover{background:#f5f7f9!important;color:#17344f!important}
+header nav button.nav-link.nav-active,
+header nav button.nav-link[aria-current="page"]{
+  border-bottom-color:#17344f!important;
+  background:transparent!important;
+  color:#17344f!important;
+  font-weight:800!important;
+}
+header nav button.nav-logout{margin-left:7px!important;color:#7a6262!important}
+header nav button.nav-logout:before{content:"";position:absolute;left:-5px;top:12px;width:1px;height:20px;background:#dfe5e9}
+header nav button.nav-link:focus-visible{outline:2px solid #9eb3c3;outline-offset:-2px;border-radius:5px!important}
 @media(max-width:700px){
  .material-register-form{padding:18px;gap:16px}
  .material-register-form .material-form-meta{grid-template-columns:1fr;gap:13px}
  .material-register-form .material-form-submit{align-items:stretch}
  .material-register-form .material-form-submit>.btn{width:100%}
+ header nav{gap:1px!important;padding:0!important}
+ header nav button.nav-link,
+ header nav button.nav-link.my-material-nav,
+ header nav button.nav-link.ops-nav{min-height:40px;padding:8px 10px 7px!important;font-size:13px!important}
+ header nav button.nav-logout{margin-left:5px!important}
+ header nav button.nav-logout:before{left:-3px;top:10px;height:18px}
 }
 </style></head><body><header><div class="logo"><strong>GMC</strong><span>Mission Archive</span></div><nav id="nav"></nav><button id="installAppBtn" class="install-cta" type="button" aria-label="GMC 아카이브를 바탕화면에 추가"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v5h14v-5"/></svg><span>바탕화면 추가</span></button></header><main id="app"></main><footer>GMC Mission Archive · Myanmar Mission Resources</footer><button id="backToTop" type="button" aria-label="페이지 맨 위로 이동" title="맨 위로" onclick="window.scrollTo({top:0,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})">↑</button><script>
 //const API='https://gmc-mission-archive.tyzm.workers.dev/api';
@@ -1919,13 +1957,14 @@ async function A(action,args=[],timeoutMs=45000){
 }
 const E=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
 
-function nav(){
+function nav(active='archive'){
   const x=document.getElementById('nav');
   if(!ME){x.innerHTML='';return}
-  x.innerHTML='<button class="primary" onclick="home()">자료실</button>'+
-    '<button class="my-material-nav" onclick="myPage()">내 보관함</button>'+
-    (ME.role==='관리자'?'<button class="ops-nav" onclick="opsDashboard()">운영 대시보드</button><button onclick="admin()">관리자</button>':'')+
-    '<button onclick="pw()">비밀번호</button><button onclick="logout()">로그아웃</button>';
+  const item=(key,label,handler,extra='')=>'<button class="nav-link '+extra+(active===key?' nav-active':'')+'"'+(active===key?' aria-current="page"':'')+' onclick="'+handler+'">'+label+'</button>';
+  x.innerHTML=item('archive','자료실','home()')+
+    item('saved','내 보관함','myPage()','my-material-nav')+
+    (ME.role==='관리자'?item('ops','운영 대시보드','opsDashboard()','ops-nav')+item('admin','관리자','admin()'):'')+
+    item('password','비밀번호','pw()')+item('logout','로그아웃','logout()','nav-logout');
 }
 
 function loginPage(message=''){
@@ -1956,7 +1995,7 @@ async function login(){
 }
 
 async function home(){
-  nav();
+  nav('archive');
   document.getElementById('app').innerHTML=`
   <section class="hero"><div class="hero-inner">
     <div class="eyebrow">GMC · MYANMAR MISSION</div>
@@ -2232,7 +2271,7 @@ async function toggleFavorite(id,btn){
   try{if(FAVS.has(String(id))){await A('removeFavorite',[T,id]);FAVS.delete(String(id))}else{await A('addFavorite',[T,id]);FAVS.add(String(id))}const active=FAVS.has(String(id));if(btn){btn.textContent=active?'★':'☆';btn.classList.toggle('active',active);btn.title=active?'내 보관함에서 제거':'내 보관함에 저장'}}catch(e){alert(e.message||'저장 처리 중 오류가 발생했습니다.')}
 }
 async function myPage(){
-  nav();
+  nav('saved');
   document.getElementById('app').innerHTML='<div class="container"><div class="title"><h2>내 보관함</h2><span class="meta" id="myMaterialCount"></span></div><div class="material-tabs"><button id="favTab" class="active" onclick="switchMyMaterialTab(\'favorite\')">보관한 자료</button><button id="recentTab" onclick="switchMyMaterialTab(\'recent\')">최근 본 자료</button></div><div class="cards" id="myMaterialCards"><div class="notice">불러오는 중...</div></div></div>';
   await loadFavorites();
   switchMyMaterialTab('favorite');
@@ -2392,6 +2431,7 @@ function opsCollapseMenuOnMobile(){
 }
 async function opsDashboard(selected){
   if(!ME||ME.role!=='관리자')return;
+  nav('ops');
   selected=selected||'조직관리';
   document.getElementById('app').innerHTML=
     '<div class="container admin-page ops-page">'+
@@ -3367,6 +3407,7 @@ async function opsSaveHeaders(){
 
 async function admin(){
   if(!ME || ME.role!=='관리자')return;
+  nav('admin');
   document.getElementById('app').innerHTML=`<div class="container admin-page">
     <div class="admin-head">
       <div><div class="admin-kicker">GMC MISSION ARCHIVE</div><h2>관리자</h2><p>자료와 회원을 관리합니다.</p></div>
@@ -3852,7 +3893,7 @@ async function upload(){
 }
 
 async function pw(force=false){
-  nav();
+  nav('password');
   document.getElementById('app').innerHTML=`<div class="container"><div class="panel"><div class="form">
   <h2>비밀번호 변경</h2>${force?'<div class="notice">첫 로그인입니다. 새 비밀번호를 설정해 주세요.</div>':''}
   <div class="notice" style="line-height:1.7;margin:12px 0 18px"><strong>비밀번호 입력 안내</strong><br>새 비밀번호를 첫 번째 칸에 입력한 다음, 아래 확인 칸에 <strong>똑같은 비밀번호를 한 번 더 입력</strong>해 주세요. 두 칸의 비밀번호가 서로 같아야 변경됩니다. 비밀번호는 6자 이상이어야 합니다.</div>
