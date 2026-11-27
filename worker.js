@@ -94,7 +94,9 @@ function config(env){
     SESSION_SECRET: env.GMC_SESSION_SECRET || '',
     GOOGLE_CLIENT_ID: env.GMC_GOOGLE_CLIENT_ID || '',
     GOOGLE_CLIENT_SECRET: env.GMC_GOOGLE_CLIENT_SECRET || '',
-    DRIVE_REFRESH_TOKEN: env.GMC_DRIVE_REFRESH_TOKEN || ''
+    DRIVE_REFRESH_TOKEN: env.GMC_DRIVE_REFRESH_TOKEN || '',
+    SUPABASE_URL: env.GMC_SUPABASE_URL || '',
+    SUPABASE_SECRET_KEY: env.GMC_SUPABASE_SECRET_KEY || ''
   };
 }
 
@@ -275,11 +277,60 @@ function opsValidateTab(name){
 // 운영 시트 읽기 캐시: Worker 인스턴스별 30초 TTL + 동시 요청 병합
 const OPS_READ_CACHE=new Map(),OPS_READ_PENDING=new Map(),OPS_META_CACHE={value:null,expiresAt:0};
 const OPS_READ_TTL_MS=30000;
+const SUPABASE_TASK_HEADERS=['등록일','업무','담당','기한','상태','우선순위','메모','회의록'];
+function supabaseTasksConfigured(){return Boolean(CFG?.SUPABASE_URL&&CFG?.SUPABASE_SECRET_KEY);}
+async function supabaseJson(path,opts={}){
+  if(!supabaseTasksConfigured())throw new Error('GMC Supabase 연결이 설정되지 않았습니다.');
+  const base=String(CFG.SUPABASE_URL).replace(/\/+$/,''),headers=new Headers(opts.headers||{});
+  headers.set('apikey',CFG.SUPABASE_SECRET_KEY);
+  if(String(CFG.SUPABASE_SECRET_KEY).startsWith('eyJ'))headers.set('Authorization','Bearer '+CFG.SUPABASE_SECRET_KEY);
+  else headers.delete('Authorization');
+  if(opts.body&&!headers.has('content-type'))headers.set('content-type','application/json');
+  const response=await fetch(base+'/rest/v1/'+path,{...opts,headers});
+  const text=await response.text();let data=null;
+  try{data=text?JSON.parse(text):null}catch(_){data=text;}
+  if(!response.ok)throw new Error((data&&data.message)||('Supabase 요청 실패 HTTP '+response.status));
+  return data;
+}
+async function supabaseTaskRecords(){
+  return await supabaseJson('gmc_tasks?select=id,registered_at_text,title,assignee,due_date_text,status,priority,notes,minutes_link&order=id.asc');
+}
+async function supabaseTaskRows(){
+  const records=await supabaseTaskRecords();
+  return [SUPABASE_TASK_HEADERS,...records.map(r=>[r.registered_at_text||'',r.title||'',r.assignee||'',r.due_date_text||'',r.status||'',r.priority||'',r.notes||'',r.minutes_link||''])];
+}
+function supabaseTaskPayload(values){
+  return {registered_at_text:safe(values[0]),title:safe(values[1]),assignee:safe(values[2]),due_date_text:safe(values[3]),status:safe(values[4]),priority:safe(values[5]),notes:safe(values[6]),minutes_link:safe(values[7]),updated_at:new Date().toISOString()};
+}
+async function supabaseTaskAtRow(rowNumber){
+  const records=await supabaseTaskRecords(),record=records[rowNumber-2];
+  if(!record)throw new Error('수정할 업무를 찾지 못했습니다. 새로고침 후 다시 시도해 주세요.');
+  return record;
+}
+async function supabaseTaskCreate(values){
+  const payload={...supabaseTaskPayload(values),source_row_key:'supabase:업무관리:'+crypto.randomUUID()};
+  if(!payload.title)throw new Error('업무명을 입력해 주세요.');
+  await supabaseJson('gmc_tasks',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify(payload)});
+  invalidateOpsReadCache();
+}
+async function supabaseTaskUpdate(rowNumber,values){
+  const record=await supabaseTaskAtRow(rowNumber),payload=supabaseTaskPayload(values);
+  if(!payload.title)throw new Error('업무명을 입력해 주세요.');
+  await supabaseJson('gmc_tasks?id=eq.'+encodeURIComponent(record.id),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify(payload)});
+  invalidateOpsReadCache();
+}
+async function supabaseTaskDelete(rowNumber){
+  const record=await supabaseTaskAtRow(rowNumber);
+  await supabaseJson('gmc_tasks?id=eq.'+encodeURIComponent(record.id),{method:'DELETE',headers:{Prefer:'return=minimal'}});
+  invalidateOpsReadCache();
+}
 function cloneSheetRows(rows){return (rows||[]).map(r=>Array.isArray(r)?r.slice():r);}
 function invalidateOpsReadCache(){OPS_READ_CACHE.clear();OPS_READ_PENDING.clear();OPS_META_CACHE.expiresAt=0;}
 async function opsGet(name){
   if(!CFG.OPS_SHEET_ID)throw new Error('운영 스프레드시트 ID가 설정되지 않았습니다.');
-  name=opsValidateTab(name);const key=name,now=Date.now(),cached=OPS_READ_CACHE.get(key);
+  name=opsValidateTab(name);
+  if(name==='업무관리'&&supabaseTasksConfigured())return await supabaseTaskRows();
+  const key=name,now=Date.now(),cached=OPS_READ_CACHE.get(key);
   if(cached&&cached.expiresAt>now)return cloneSheetRows(cached.values);
   if(OPS_READ_PENDING.has(key))return cloneSheetRows(await OPS_READ_PENDING.get(key));
   const task=(async()=>{try{const range=opsRange(name,'A1','AZ'),data=await googleJson(opsUrl(range)+'?valueRenderOption=FORMATTED_VALUE'),values=data.values||[];OPS_READ_CACHE.set(key,{values,expiresAt:Date.now()+OPS_READ_TTL_MS});return values;}catch(e){if(cached&&Date.now()-cached.expiresAt<120000)return cached.values;throw e;}finally{OPS_READ_PENDING.delete(key);}})();
@@ -296,6 +347,7 @@ async function opsGetMany(names){
     const data=await googleJson(url),byRange=new Map((data.valueRanges||[]).map(v=>[decodeURIComponent(v.range||''),v.values||[]]));
     fresh.forEach((n,i)=>{const values=(data.valueRanges||[])[i]?.values||[];OPS_READ_CACHE.set(n,{values,expiresAt:Date.now()+OPS_READ_TTL_MS});out[n]=cloneSheetRows(values);});
   }
+  if(unique.includes('업무관리')&&supabaseTasksConfigured())out['업무관리']=await supabaseTaskRows();
   return out;
 }
 async function opsMeta(){
@@ -1120,7 +1172,8 @@ async function api(action,args,ctx=null){
       const rows=await opsGet(name),headers=rows[0]||[];
       if(!headers.length||!headers.some(v=>String(v??'').trim()))throw new Error('먼저 열 이름을 설정해 주세요.');
       const values=Array.isArray(args[2])?args[2]:[];
-      if(name==='사무실 예약')await withReservationMutationLock(async()=>{await validateOfficeReservation(values);await opsAppend(name,headers.map((_,i)=>values[i]??''));});
+      if(name==='업무관리'&&supabaseTasksConfigured())await supabaseTaskCreate(headers.map((_,i)=>values[i]??''));
+      else if(name==='사무실 예약')await withReservationMutationLock(async()=>{await validateOfficeReservation(values);await opsAppend(name,headers.map((_,i)=>values[i]??''));});
       else await opsAppend(name,headers.map((_,i)=>values[i]??''));
       return {ok:true};
     }
@@ -1132,7 +1185,8 @@ async function api(action,args,ctx=null){
       if(!Number.isInteger(rowNumber)||rowNumber<2)throw new Error('수정할 행 번호가 올바르지 않습니다.');
       const rows=await opsGet(name),headers=rows[0]||[];
       if(!headers.length||rowNumber>rows.length||!opsHasValues(rows[rowNumber-1]))throw new Error('수정할 행을 찾지 못했습니다. 새로고침 후 다시 시도해 주세요.');
-      if(name==='사무실 예약')await withReservationMutationLock(async()=>{await validateOfficeReservation(values,rowNumber);await opsUpdateRow(name,rowNumber,values,headers.length);});
+      if(name==='업무관리'&&supabaseTasksConfigured())await supabaseTaskUpdate(rowNumber,headers.map((_,i)=>values[i]??''));
+      else if(name==='사무실 예약')await withReservationMutationLock(async()=>{await validateOfficeReservation(values,rowNumber);await opsUpdateRow(name,rowNumber,values,headers.length);});
       else await opsUpdateRow(name,rowNumber,values,headers.length);
       return {ok:true};
     }
@@ -1144,6 +1198,10 @@ async function api(action,args,ctx=null){
       if(!Number.isInteger(rowNumber)||rowNumber<2)throw new Error('삭제할 행 번호가 올바르지 않습니다.');
       const rows=await opsGet(name);
       if(rowNumber>rows.length||!opsHasValues(rows[rowNumber-1]))throw new Error('삭제할 행을 찾지 못했습니다. 새로고침 후 다시 시도해 주세요.');
+      if(name==='업무관리'&&supabaseTasksConfigured()){
+        await supabaseTaskDelete(rowNumber);
+        return {ok:true};
+      }
       if(name==='회원명단'){
         const headers=rows[0]||[],nameIndex=headers.findIndex(h=>/성명|이름/.test(String(h||'')));
         if(nameIndex<0)throw new Error('회원명단에서 이름 열을 확인하지 못해 안전한 삭제를 진행할 수 없습니다.');
@@ -1211,7 +1269,7 @@ export default {
     if(url.pathname==='/oauth/start')return oauthStart(request);
     if(url.pathname==='/oauth/callback')return oauthCallback(request);
     if(url.pathname.startsWith('/download/')){try{const id=decodeURIComponent(url.pathname.slice('/download/'.length));if(!id||id.length>128||/[/?#]/.test(id))return new Response('잘못된 자료 ID입니다.',{status:400});const token=url.searchParams.get('token')||'';const user=await session(token);const material=await findMaterial(id);if(!material||material.status!=='공개')return new Response('자료를 찾을 수 없습니다.',{status:404});const accessToken=await getDriveAccessToken();const headers=new Headers({Authorization:'Bearer '+accessToken});const range=request.headers.get('Range');if(range)headers.set('Range',range);const upstream=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(material.driveId)+'?alt=media',{headers});if(!upstream.ok){const detail=await upstream.text();let message='Google Drive 파일 다운로드에 실패했습니다.';try{message=JSON.parse(detail)?.error?.message||message}catch(_){}return new Response(message,{status:upstream.status===404?404:502,headers:{'content-type':'text/plain; charset=UTF-8','cache-control':'no-store'}});}const filename=String(material.fileName||'download').replace(/[\\r\\n"]/g,'_');const responseHeaders=new Headers({'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(filename),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});responseHeaders.set('Content-Type',upstream.headers.get('Content-Type')||'application/octet-stream');for(const key of ['Content-Length','Content-Range','Accept-Ranges']){const value=upstream.headers.get(key);if(value)responseHeaders.set(key,value);}return new Response(upstream.body,{status:upstream.status,headers:responseHeaders});}catch(e){return new Response(String(e?.message||'다운로드 요청을 처리하지 못했습니다.'),{status:401,headers:{'content-type':'text/plain; charset=UTF-8','cache-control':'no-store'}});}}
-    if(url.pathname==='/api/health')return jsonResponse({ok:true,service:'gmc-worker',version:'v34-backup-safety'});
+    if(url.pathname==='/api/health')return jsonResponse({ok:true,service:'gmc-worker',version:'v35-supabase-tasks',tasksDatabase:supabaseTasksConfigured()?'supabase':'google-sheets'});
     if(url.pathname==='/api'){if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'access-control-allow-origin':'https://gmc-mission-archive-mm.netlify.app','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'Content-Type'}});if(request.method!=='POST')return jsonResponse({ok:false,message:'POST only'},405);return handleApi(request,env,ctx);}
     return new Response('Not Found',{status:404});
   }
