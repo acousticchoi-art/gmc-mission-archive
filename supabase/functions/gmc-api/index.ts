@@ -148,7 +148,8 @@ async function api(action: string, args: any[]) {
       const u = await one('gmc_app_users', `username=ilike.${encodeURIComponent(username)}&select=*`);
       if (!u || u.status !== '활성' || !eq(await digest(u.password_salt + safe(args[1])), u.password_hash)) return { ok: false, message: '아이디 또는 비밀번호가 올바르지 않습니다.' };
       const at = nowText(); await update('gmc_app_users', `id=eq.${encodeURIComponent(u.id)}`, { last_login_at: at });
-      await insert('gmc_login_history', { source_id: null, source_row_key: `supabase:login:${crypto.randomUUID()}`, user_id: u.id, name: u.name, username: u.username, role: u.role, branch: u.branch, logged_in_at_text: at, source_data: {} });
+      const loginEventId = `L-${Date.now()}-${crypto.randomUUID()}`;
+      await insert('gmc_login_history', { source_id: loginEventId, source_row_key: `supabase:login:${loginEventId}`, user_id: u.id, name: u.name, username: u.username, role: u.role, branch: u.branch, logged_in_at_text: at, source_data: {} });
       return { ok: true, token: await makeSession({ ...u, last_login_at: at }), user: userPublic(u) };
     }
     case 'logout': return { ok: true };
@@ -169,7 +170,8 @@ async function api(action: string, args: any[]) {
     case 'getMaterial': {
       const s = await session(args[0]); const r = await one('gmc_materials', `id=eq.${encodeURIComponent(args[1])}&status=eq.%EA%B3%B5%EA%B0%9C&select=*`); if (!r) throw new Error('자료를 찾을 수 없습니다.');
       await update('gmc_materials', `id=eq.${encodeURIComponent(r.id)}`, { view_count: Number(r.view_count || 0) + 1 });
-      await insert('gmc_recent_views', { source_id: null, source_row_key: `supabase:view:${crypto.randomUUID()}`, user_id: s.uid, material_id: r.id, viewed_at_text: nowText(), source_data: {} });
+      const viewEventId = `R-${Date.now()}-${crypto.randomUUID()}`;
+      await insert('gmc_recent_views', { source_id: viewEventId, source_row_key: `supabase:view:${viewEventId}`, user_id: s.uid, material_id: r.id, viewed_at_text: nowText(), source_data: {} });
       return { ok: true, material: { ...material(r), views: Number(r.view_count || 0) + 1 } };
     }
     case 'listRecentViews': { const s = await session(args[0]); const v = await rows('gmc_recent_views', `user_id=eq.${encodeURIComponent(s.uid)}&select=material_id,viewed_at_text&order=id.desc&limit=100`); const ms = await rows('gmc_materials', 'status=eq.%EA%B3%B5%EA%B0%9C&select=*'); const map = new Map(ms.map((x: any) => [x.id, x])); return { ok: true, materials: v.filter((x: any) => map.has(x.material_id)).map((x: any) => ({ ...material(map.get(x.material_id)), viewedAt: x.viewed_at_text })) }; }
