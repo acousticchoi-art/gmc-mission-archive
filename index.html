@@ -3321,8 +3321,90 @@ function opsDateIso(value){
   const d=new Date(raw);if(isNaN(d))return '';
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
+function opsTaskFormLayout(headers,cols){
+ const names=headers.map(h=>String(h||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase());
+ const title=names.findIndex(h=>/^(업무명|업무제목|제목|업무|할일|task|title|taskname|업무항목)$/.test(h));
+ const description=names.findIndex(h=>/^(업무내용|내용|상세내용|상세업무|업무상세|description|details)$/.test(h));
+ const created=names.findIndex(h=>/^(등록일|작성일|등록일자|작성일자|createddate|createdat)$/.test(h));
+ const start=names.findIndex(h=>/^(시작일|업무시작일|착수일|startdate)$/.test(h));
+ const ordered=[...new Set([title,description,cols.owner,cols.status,cols.due,created,start,...headers.map((_,i)=>i)].filter(i=>i>=0))];
+ return {title,description,created,start,ordered};
+}
+function opsTaskDateOffset(today,days){
+ const d=new Date(today+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);
+}
+function opsTaskFormDateValue(raw,display,originalDisplay){
+ return display===originalDisplay?raw:display;
+}
+let OPS_TASK_FORM_STATE=null;
+function opsTaskFormToday(){const p=opsTaskToday();return p.year+'-'+p.month+'-'+p.day;}
+function opsTaskOpenForm(rowNumber){
+ if(OPS_READ_ONLY||OPS_TASK_FORM_STATE?.saving&&document.getElementById('opsTaskEntry'))return;
+ const record=rowNumber?OPS_RECORDS.find(x=>x.rowNumber===rowNumber):null;
+ if(rowNumber&&!record)return;
+ OPS_EDIT_ROW=record?record.rowNumber:null;
+ const cols=opsTaskColumns(OPS_HEADERS),layout=opsTaskFormLayout(OPS_HEADERS,cols),today=opsTaskFormToday();
+ const existing=i=>[...new Set(OPS_RECORDS.map(r=>String(r.values[i]??'').trim()).filter(Boolean))];
+ const statusValues=cols.status>=0?existing(cols.status):[];
+ const rawValues=OPS_HEADERS.map((h,i)=>record?String(record.values[i]??''):i===layout.created?today:i===cols.status?(statusValues.find(v=>opsTaskStatus(v)==='waiting')||'대기'):'');
+ const fields=layout.ordered.map(i=>{
+ const h=String(OPS_HEADERS[i]||''),label=E(h),raw=rawValues[i],value=E(raw),id='opsField'+i;
+ const main=i===(layout.title>=0?layout.title:layout.description);
+ const multiline=i===layout.description||/내용|비고|메모|설명|결과|과정|목표|기록|담당업무/i.test(h);
+ const isDate=i===cols.due||i===layout.created||i===layout.start||/^(날짜|일자|업무일|완료일|종료일|완료일자|처리일)$/.test(h.replace(/\s+/g,''));
+ const field=(body,full=false,hint='')=>'<div class="ops-field'+(full?' full':'')+'"><label for="'+id+'">'+label+(main?' <span class="ops-task-required">필수</span>':'')+'</label>'+body+(hint?'<small class="ops-task-form-hint">'+hint+'</small>':'')+'</div>';
+ if(i===cols.status){
+ const choices=[...new Set([raw,...statusValues,...[['waiting','대기'],['progress','진행 중'],['done','완료'],['hold','보류'],['cancel','취소']].filter(([k])=>!statusValues.some(v=>opsTaskStatus(v)===k)).map(x=>x[1])].filter(Boolean))];
+ return field('<select id="'+id+'" class="ops-task-select"><option value="">상태 선택</option>'+choices.map(v=>'<option value="'+E(v)+'"'+(v===raw?' selected':'')+'>'+E(v)+'</option>').join('')+'</select>');
+ }
+ if(i===cols.owner){
+ const owners=existing(i).sort((a,b)=>a.localeCompare(b,'ko'));
+ return field('<input id="'+id+'" type="text" value="'+value+'" placeholder="담당자 이름 입력" autocomplete="off">'+(owners.length?'<select class="ops-task-select ops-task-owner-picker" aria-label="기존 담당자 선택" onchange="opsTaskPickOwner('+i+',this)"><option value="">기존 담당자 선택</option>'+owners.map(v=>'<option value="'+E(v)+'">'+E(v)+'</option>').join('')+'</select>':''),false,'기존 담당자를 선택하거나 새 이름을 직접 입력할 수 있습니다.');
+ }
+ if(isDate&&(!raw||opsTaskIso(raw))){
+ const iso=opsTaskIso(raw);
+ return field('<input id="'+id+'" type="date" value="'+E(iso)+'" data-original-date="'+value+'" data-initial-date="'+E(iso)+'">'+(i===cols.due?'<div class="ops-task-date-shortcuts"><button type="button" onclick="opsTaskSetDate('+i+',0)">오늘</button><button type="button" onclick="opsTaskSetDate('+i+',1)">내일</button><button type="button" onclick="opsTaskSetDate('+i+',7)">일주일 후</button><button type="button" onclick="opsTaskSetDate('+i+',null)">미정</button></div>':''),false,i===cols.due?'마감일을 정하지 않았다면 비워 두세요.':'');
+ }
+ const attrs=' id="'+id+'"'+(main?' required':'')+' placeholder="'+(main?'업무 내용을 입력하세요':multiline?'필요한 내용을 입력하세요':'입력하세요')+'"';
+ return field(multiline?'<textarea'+attrs+' rows="'+(main?4:3)+'">'+value+'</textarea>':'<input'+attrs+' type="text" value="'+value+'">',main||multiline);
+ }).join('');
+ const content=document.getElementById('opsContent');if(!content)return;
+ content.innerHTML='<div class="ops-form-panel ops-task-entry-panel"><div class="ops-section-head"><div><h3>'+(record?'업무 수정':'업무 등록')+'</h3><p>업무 내용과 담당자, 일정을 입력하세요.</p></div><div class="ops-head-actions"><button type="button" class="btn light" onclick="opsTaskCloseForm()">목록으로</button></div></div><form id="opsTaskEntry" class="ops-form-grid" onsubmit="event.preventDefault();opsTaskSaveForm()"><div id="opsTaskFormNotice" class="ops-task-form-notice full" role="status" aria-live="polite" hidden></div>'+fields+'<div class="ops-form-actions ops-task-entry-actions"><button type="button" class="btn light" onclick="opsTaskCloseForm()">취소</button><button type="submit" class="btn" id="opsTaskSaveButton">'+(record?'변경사항 저장':'업무 등록')+'</button></div></form></div>';
+ const form=document.getElementById('opsTaskEntry');
+ const read=()=>OPS_HEADERS.map((h,i)=>document.getElementById('opsField'+i)?.value??'');
+ OPS_TASK_FORM_STATE={form,row:OPS_EDIT_ROW,initial:read(),saving:false,headers:OPS_HEADERS.slice(),main:layout.title>=0?layout.title:layout.description};
+}
+function opsTaskPickOwner(i,select){
+ const el=document.getElementById('opsField'+i);if(el&&select.value){el.value=select.value;select.value='';}
+}
+function opsTaskSetDate(i,days){
+ const el=document.getElementById('opsField'+i);if(el)el.value=days===null?'':opsTaskDateOffset(opsTaskFormToday(),days);
+}
+function opsTaskCloseForm(){
+ const st=OPS_TASK_FORM_STATE;if(st?.saving)return;
+ if(st&&st.form===document.getElementById('opsTaskEntry')&&st.initial.some((v,i)=>v!==(document.getElementById('opsField'+i)?.value??''))&&!confirm('아직 저장하지 않은 변경사항이 있습니다. 목록으로 돌아갈까요?'))return;
+ OPS_TASK_FORM_STATE=null;opsRenderTable();
+}
+async function opsTaskSaveForm(){
+ const st=OPS_TASK_FORM_STATE,form=document.getElementById('opsTaskEntry');
+ if(!st||st.form!==form||st.saving||OPS_CURRENT_TAB!=='업무관리'||OPS_READ_ONLY||!ME||ME.role!=='관리자')return;
+ const notice=document.getElementById('opsTaskFormNotice'),btn=document.getElementById('opsTaskSaveButton');
+ const show=(msg,error)=>{notice.hidden=false;notice.classList.toggle('error',error);notice.textContent=msg;};
+ if(st.main>=0&&!String(document.getElementById('opsField'+st.main)?.value||'').trim()){show('업무 내용을 입력해 주세요.',true);document.getElementById('opsField'+st.main)?.focus();return;}
+ const values=st.headers.map((h,i)=>{const el=document.getElementById('opsField'+i);if(!el)return '';return el.hasAttribute('data-original-date')?opsTaskFormDateValue(el.dataset.originalDate,el.value,el.dataset.initialDate):el.value;});
+ st.saving=true;const controls=[...form.elements];controls.forEach(el=>el.disabled=true);
+ btn.textContent='저장 중…';show('업무를 저장하고 있습니다. 연결이 느린 경우 시간이 걸릴 수 있습니다.',false);
+ try{
+ if(st.row)await A('opsUpdateRow',[T,'업무관리',st.row,values]);else await A('opsCreateRow',[T,'업무관리',values]);
+ if(OPS_TASK_FORM_STATE===st&&OPS_CURRENT_TAB==='업무관리'&&document.getElementById('opsTaskEntry')===form){OPS_TASK_FORM_STATE=null;OPS_TASK_FILTER={query:'',owner:'',status:'',sort:'recent',bucket:''};await opsOpenTab('업무관리');}
+ }catch(e){
+ if(document.getElementById('opsTaskEntry')===form){show('저장 결과를 확인하지 못했습니다. 입력 내용은 유지됩니다. '+String(e?.message||'연결 상태를 확인해 주세요.'),true);btn.textContent=st.row?'변경사항 저장':'업무 등록';controls.forEach(el=>el.disabled=false);}
+ }finally{st.saving=false;}
+}
+
 function opsOpenForm(rowNumber){
   if(!ME||ME.role!=='관리자'||OPS_CURRENT_TAB==='대시보드')return;
+  if(OPS_CURRENT_TAB==='업무관리'){opsTaskOpenForm(rowNumber);return;}
   const record=rowNumber?OPS_RECORDS.find(x=>x.rowNumber===rowNumber):null;
   OPS_EDIT_ROW=record?record.rowNumber:null;
   const values=record?record.values:[];
@@ -4256,6 +4338,25 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.se
 </style><style id="gmc-org-map-style">
 .org-mk-breakdown{display:grid;gap:3px;margin-top:8px;color:#71808d;font-size:11px}.org-mk-breakdown span{display:flex;justify-content:space-between;gap:8px}.org-mk-breakdown b{color:#17344f}
 .org-region-map{margin-top:12px;padding:10px;background:#f8fafb;border:1px solid #e7edf1;border-radius:10px}.org-region-map #orgRegionLeaflet{width:100%;height:360px;border-radius:8px;overflow:hidden;background:#edf2f5;z-index:0}.org-region-map p{margin:7px 2px 0;color:#87939d;font-size:11px;line-height:1.5}.org-region-map .leaflet-popup-content{font-size:13px}
+</style>
+<style id="gmc-task-entry-improvement">
+#opsContent .ops-task-entry-panel{max-width:800px;margin:0 auto}
+#opsContent .ops-task-entry-panel .ops-section-head{margin-bottom:20px}
+#opsContent .ops-task-entry-panel .ops-section-head p{color:#647786;font-size:13px;margin:5px 0 0}
+#opsContent .ops-task-entry-panel .ops-field label{font-size:13px;color:#344d60}
+#opsContent .ops-task-entry-panel .ops-field input,#opsContent .ops-task-entry-panel .ops-field textarea,#opsContent .ops-task-select{font-size:16px;min-height:46px}
+#opsContent .ops-task-select{width:100%;box-sizing:border-box;background:#fbfcfd;border:1px solid #d6dfe6;border-radius:8px;padding:10px 12px;color:#243746}
+#opsContent .ops-task-owner-picker{margin-top:7px;font-size:14px}
+#opsContent .ops-task-required{color:#a52b30;font-size:11px;margin-left:3px}
+#opsContent .ops-task-form-hint{display:block;font-size:11px;color:#627686;line-height:1.6;margin-top:5px}
+#opsContent .ops-task-date-shortcuts{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+#opsContent .ops-task-date-shortcuts button{font:inherit;font-size:12px;font-weight:600;border:1px solid #d6dfe6;border-radius:7px;background:#fff;color:#315a79;padding:7px 10px;min-height:36px;cursor:pointer}
+#opsContent .ops-task-form-notice{grid-column:1/-1;background:#eef5f9;color:#315a79;padding:11px;border-radius:8px;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+#opsContent .ops-task-form-notice.error{background:#fff0ef;color:#a52b30}
+#opsContent .ops-task-form-notice[hidden]{display:none!important}
+#opsContent .ops-task-entry-actions{margin-top:8px;padding-top:15px;border-top:1px solid #e4ebf0}
+#opsContent .ops-task-entry-actions .btn{min-height:46px;min-width:105px}
+@media(max-width:700px){#opsContent .ops-task-entry-panel{padding:15px}#opsContent .ops-task-entry-actions .btn{flex:1}#opsContent .ops-task-date-shortcuts button{min-height:40px}#opsContent .ops-task-entry-panel .ops-field input,#opsContent .ops-task-entry-panel .ops-field textarea,#opsContent .ops-task-entry-panel select{font-size:16px}}
 </style>
 <style id="gmc-task-management-improvement">
 #opsContent .ops-task-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;margin:0 0 14px}
