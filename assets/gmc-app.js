@@ -28,22 +28,68 @@ function nav(active='archive'){
     item('password','비밀번호','pw()')+item('logout','로그아웃','logout()','nav-logout');
 }
 
-function loginPage(message=''){
+function loginPage(message='',savedUsername=''){
   document.getElementById('nav').innerHTML='';
   document.getElementById('app').innerHTML=`
     <div class="login"><div class="loginbox">
       <h1>자료실 로그인</h1><p class="login-help">계정 관련은 행정간사에게 문의해주세요.</p>
       ${message?`<div class="notice error">${E(message)}</div>`:''}
       <form class="form" onsubmit="event.preventDefault();login()">
-        <label>아이디</label><input id="username" autocomplete="username" required>
-        <label>비밀번호</label><input id="password" type="password" autocomplete="current-password" required>
+        <label for="username">아이디</label><input id="username" autocomplete="username" value="${E(savedUsername)}" required>
+        <label for="password">비밀번호</label><input id="password" type="password" autocomplete="current-password" required>
         <button class="btn" style="width:100%;margin-top:18px" id="loginBtn">로그인</button>
       </form>
+      <button type="button" class="btn light" style="width:100%;margin-top:10px" onclick="loginRecoveryHelp()">비밀번호를 잊으셨나요?</button>
       <a href="https://drive.google.com/file/d/1vURFweEXptDVZ24329UCrKi2wv8_szYE/view?usp=drivesdk" target="_blank" rel="noopener" style="display:block;text-align:center;margin-top:18px;color:#17344f;font-size:12px;font-weight:700;text-decoration:none">사용자 매뉴얼 보기</a>
     </div></div>`;
   setTimeout(()=>document.getElementById('username')?.focus(),50);
 }
 
+function loginRecoveryHelp(){
+  const current=document.getElementById('username')?.value||'';
+  document.getElementById('nav').innerHTML='';
+  document.getElementById('app').innerHTML=`
+    <div class="login"><div class="loginbox">
+      <h1>비밀번호 초기화 안내</h1>
+      <p class="login-help">본인 확인을 위해 행정간사 또는 다른 GMC 관리자에게 초기화를 요청해 주세요.</p>
+      <div class="form">
+        <label for="recoveryUsername">로그인 아이디</label>
+        <input id="recoveryUsername" autocomplete="username" value="${E(current)}" placeholder="아이디 또는 이름">
+        <button type="button" class="btn" style="width:100%;margin-top:14px" onclick="prepareRecoveryRequest()">초기화 요청 문구 만들기</button>
+        <div id="recoveryRequest" hidden style="margin-top:16px">
+          <label for="recoveryMessage">관리자에게 전달할 메시지</label>
+          <textarea id="recoveryMessage" readonly rows="5" style="width:100%;box-sizing:border-box;font:inherit;line-height:1.6;padding:10px;border:1px solid #d6dfe6;border-radius:8px"></textarea>
+          <button type="button" class="btn light" style="width:100%;margin-top:8px" onclick="copyRecoveryRequest()">요청 문구 복사</button>
+          <p id="recoveryNotice" role="status" aria-live="polite" class="login-help">메시지는 자동 전송되지 않습니다. 평소 사용하는 연락 수단으로 관리자에게 보내세요.</p>
+        </div>
+      </div>
+      <div style="margin-top:18px;font-size:13px;line-height:1.75;color:#526b7c">
+        <strong style="color:#17344f">초기화 절차</strong>
+        <ol style="padding-left:20px;margin:8px 0">
+          <li>행정간사 또는 다른 관리자가 본인을 확인합니다.</li>
+          <li>관리자가 임시 비밀번호를 설정하고 안전하게 전달합니다.</li>
+          <li>임시 비밀번호로 로그인한 뒤 새 비밀번호를 설정합니다.</li>
+        </ol>
+        <p>관리자 계정도 다른 활성 관리자에게 요청할 수 있습니다. 기존 비밀번호를 알려주거나 메시지에 적지 마세요.</p>
+      </div>
+      <button type="button" class="btn light" style="width:100%;margin-top:10px" onclick="loginPage('',document.getElementById('recoveryUsername')?.value||'')">로그인으로 돌아가기</button>
+    </div></div>`;
+}
+function prepareRecoveryRequest(){
+  const username=document.getElementById('recoveryUsername');
+  const value=username?.value.trim()||'';
+  if(!value){username?.focus();return;}
+  const msg=document.getElementById('recoveryMessage');
+  msg.value='안녕하세요. GMC Mission Archive 비밀번호 초기화를 요청합니다.\n로그인 아이디 또는 이름: '+value+'\n본인 확인 후 임시 비밀번호를 안전한 방법으로 전달해 주세요.';
+  document.getElementById('recoveryRequest').hidden=false;
+  document.getElementById('recoveryNotice').textContent='메시지는 자동 전송되지 않습니다. 평소 사용하는 연락 수단으로 관리자에게 보내세요.';
+}
+async function copyRecoveryRequest(){
+  const msg=document.getElementById('recoveryMessage'),notice=document.getElementById('recoveryNotice');
+  if(!msg?.value||!notice)return;
+  try{await navigator.clipboard.writeText(msg.value);notice.textContent='복사했습니다. 관리자에게 직접 보내 주세요.';}
+  catch(e){msg.focus();msg.select();notice.textContent='자동 복사를 사용할 수 없습니다. 선택된 문구를 직접 복사해 주세요.';}
+}
 async function login(){
   const btn=document.getElementById('loginBtn'); btn.disabled=true; btn.textContent='로그인 중...';
   try{
@@ -51,7 +97,7 @@ async function login(){
     T=d.token||''; ME=d.user||null; localStorage.setItem('gmc_token',T);
     if(ME && (ME.firstLogin===true || ME.firstLogin==='Y' || ME.firstLogin==='예')){pw(true); return}
     await home();
-  }catch(e){loginPage(e.message)}
+  }catch(e){loginPage(e.message,document.getElementById('username')?.value||'')}
   finally{if(document.getElementById('loginBtn')){document.getElementById('loginBtn').disabled=false;document.getElementById('loginBtn').textContent='로그인'}}
 }
 
