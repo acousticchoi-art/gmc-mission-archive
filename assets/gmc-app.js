@@ -1064,15 +1064,25 @@ function opsReservationDate(value){
  const y=+m[1],mo=+m[2],day=+m[3],d=new Date(y,mo-1,day);
  return mo>=1&&mo<=12&&day>=1&&d.getFullYear()===y&&d.getMonth()===mo-1&&d.getDate()===day?d:null;
 }
+function opsReservationRanges(raw,endRaw){
+ const parts=String(raw||'').trim().split(/\s*,\s*/).filter(Boolean);
+ return parts.map(part=>{
+  const dates=part.match(/20\d{2}[./년 -]\s*\d{1,2}[./월 -]\s*\d{1,2}/g)||[];
+  const start=opsReservationDate(dates[0]);
+  const end=opsReservationDate(dates[1])||(parts.length===1?opsReservationDate(endRaw):null)||start;
+  return start&&end?{start,end:end<start?start:end}:null;
+ }).filter(Boolean);
+}
+function opsReservationDateIndex(){return OPS_HEADERS.findIndex(h=>/예약일|사용일|이용일|날짜|일자|시작일/.test(String(h))&&!/종료일|반납일/.test(String(h)));}
+function opsReservationEndIndex(){return OPS_HEADERS.findIndex(h=>/종료일|반납일/.test(String(h)));}
 function opsReservationData(){
- const dateIx=OPS_HEADERS.findIndex(h=>/예약일|사용일|이용일|날짜|일자|시작일/.test(String(h)));
+ const dateIx=opsReservationDateIndex();
  const ix=re=>OPS_HEADERS.findIndex(h=>re.test(String(h)));
  const timeIx=ix(/시간|이용시간|사용시간/),nameIx=ix(/예약자|신청자|성명|이름/),roomIx=ix(/장소|공간|회의실|사무실/),purposeIx=ix(/목적|용도|내용|비고/),endIx=ix(/종료일|반납일/);
  return OPS_RECORDS.map(row=>{
-  const date=dateIx>=0?opsReservationDate(row.values[dateIx]):null;
-  const endDate=endIx>=0?(opsReservationDate(row.values[endIx])||date):date;
-  return date?{row,date,endDate:endDate<date?date:endDate,time:String(row.values[timeIx]||''),name:String(row.values[nameIx]||''),room:String(row.values[roomIx]||''),purpose:String(row.values[purposeIx]||'')}:null;
- }).filter(Boolean);
+  const ranges=dateIx>=0?opsReservationRanges(row.values[dateIx],row.values[endIx]):[];
+  return ranges.map(({start:date,end:endDate})=>({row,date,endDate,time:String(row.values[timeIx]||''),name:String(row.values[nameIx]||''),room:String(row.values[roomIx]||''),purpose:String(row.values[purposeIx]||'')}));
+ }).flat();
 }
 function opsReservationSetView(v){OPS_RES_VIEW=v;opsRenderReservationCalendar();}
 function opsReservationShift(n){if(OPS_RES_VIEW==='month'){const d=new Date(OPS_RES_YEAR,OPS_RES_MONTH+n,1);OPS_RES_YEAR=d.getFullYear();OPS_RES_MONTH=d.getMonth();}else OPS_RES_YEAR+=n;opsRenderReservationCalendar();}
@@ -1415,16 +1425,37 @@ function opsDateIso(value){
   const d=new Date(raw);if(isNaN(d))return '';
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
+function opsReservationDateRow(start='',end=''){
+ return '<div class="ops-date-range" data-res-date-row style="flex-wrap:wrap;margin-bottom:6px"><input type="date" data-res-start value="'+E(start)+'" aria-label="예약 시작 날짜"><span>부터</span><input type="date" data-res-end value="'+E(end)+'" aria-label="예약 종료 날짜 (선택)"><button type="button" class="btn light" onclick="opsRemoveReservationDate(this)" aria-label="이 날짜 삭제">삭제</button></div>';
+}
+function opsAddReservationDate(){
+ const list=document.getElementById('opsReservationDates');if(!list)return;
+ list.insertAdjacentHTML('beforeend',opsReservationDateRow());
+ list.lastElementChild.querySelector('[data-res-start]')?.focus();
+}
+function opsRemoveReservationDate(button){
+ const row=button.closest('[data-res-date-row]'),list=row?.parentElement;
+ if(!list)return;
+ if(list.children.length===1){row.querySelectorAll('input').forEach(input=>input.value='');return;}
+ row.remove();
+}
 function opsOpenForm(rowNumber){
   if(!ME||ME.role!=='관리자'||OPS_CURRENT_TAB==='대시보드')return;
   const record=rowNumber?OPS_RECORDS.find(x=>x.rowNumber===rowNumber):null;
   OPS_EDIT_ROW=record?record.rowNumber:null;
   const values=record?record.values:[];
+ const resDateIx=OPS_CURRENT_TAB==='사무실 예약'?opsReservationDateIndex():-1,resEndIx=resDateIx>=0?opsReservationEndIndex():-1;
   const fields=OPS_HEADERS.map((h,i)=>{
     const label=E(h),raw=String(values[i]||''),value=E(raw);
     const multiline=/내용|비고|메모|설명|주소|안건|결과|과정|목표|역할|담당업무|기록/i.test(h);
     const isDate=/(날짜|일자|일정일|예약일|사용일|이용일|시작일|종료일|반납일|생년월일|출생일)/i.test(h);
-    const isEventRange=OPS_CURRENT_TAB==='행사관리'&&/(날짜|일정일)/i.test(h);
+    if(i===resDateIx){
+       const ranges=opsReservationRanges(raw,values[resEndIx]);
+       const rows=ranges.length?ranges.map(x=>opsReservationDateRow(opsDateIso(x.start),x.start.getTime()===x.end.getTime()?'':opsDateIso(x.end))).join(''):opsReservationDateRow();
+       return '<div class="ops-field full"><label>예약 날짜</label><div id="opsReservationDates">'+rows+'</div><button type="button" class="btn light" onclick="opsAddReservationDate()">＋ 날짜 추가</button><small>하루 예약은 시작 날짜만, 연속 예약은 종료 날짜까지 선택하세요. 떨어진 날짜는 날짜 추가로 등록할 수 있습니다.</small></div>';
+     }
+     if(i===resEndIx)return '';
+     const isEventRange=OPS_CURRENT_TAB==='행사관리'&&/(날짜|일정일)/i.test(h);
     if(isEventRange){
       const range=opsEventDateRange(raw),start=opsDateIso(range?.start||raw),end=opsDateIso(range?.end||range?.start||raw);
       return '<div class="ops-field full"><label for="opsField'+i+'_start">'+label+'</label><div class="ops-date-range"><input id="opsField'+i+'_start" type="date" value="'+E(start)+'" aria-label="시작 날짜"><span>부터</span><input id="opsField'+i+'_end" type="date" value="'+E(end)+'" aria-label="종료 날짜"></div><input id="opsField'+i+'" type="hidden" value="'+value+'"></div>';
@@ -1452,28 +1483,27 @@ function opsReservationTimeRange(value){
 }
 function opsValidateReservation(values){
  if(OPS_CURRENT_TAB!=='사무실 예약')return '';
- const dateIx=OPS_HEADERS.findIndex(h=>/예약일|사용일|이용일|날짜|일자|시작일/.test(String(h)));
+ const dateIx=opsReservationDateIndex();
  const endIx=OPS_HEADERS.findIndex(h=>/종료일|반납일/.test(String(h)));
  const roomIx=OPS_HEADERS.findIndex(h=>/장소|공간|회의실|사무실/.test(String(h)));
  const timeIx=OPS_HEADERS.findIndex(h=>/시간|이용시간|사용시간/.test(String(h)));
- if(dateIx<0||roomIx<0)return '';
- const date=opsReservationDate(values[dateIx]);
- if(!date)return '예약 날짜를 확인해 주세요. 날짜 열에 유효한 날짜를 입력해야 합니다.';
- const endDate=endIx>=0?(opsReservationDate(values[endIx])||date):date;
- if(endDate<date)return '종료일은 시작일보다 빠를 수 없습니다.';
+ if(dateIx<0)return '';
+ const ranges=opsReservationRanges(values[dateIx],values[endIx]);
+ if(!ranges.length)return '예약 날짜를 확인해 주세요.';
+ if(roomIx<0)return '';
  const room=String(values[roomIx]||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
  if(!room)return '예약 공간을 입력해 주세요.';
  const time=String(timeIx>=0?values[timeIx]||'':'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
  const candidateRange=opsReservationTimeRange(values[timeIx]||'');
- const dayStart=new Date(date.getFullYear(),date.getMonth(),date.getDate());
- const dayEnd=new Date(endDate.getFullYear(),endDate.getMonth(),endDate.getDate());
+ 
  for(const existing of opsReservationData()){
   if(OPS_EDIT_ROW&&existing.row.rowNumber===OPS_EDIT_ROW)continue;
   const existingRoom=String(existing.room||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
   if(!existingRoom||existingRoom!==room)continue;
   const existingStart=new Date(existing.date.getFullYear(),existing.date.getMonth(),existing.date.getDate());
   const existingEnd=new Date(existing.endDate.getFullYear(),existing.endDate.getMonth(),existing.endDate.getDate());
-  if(dayStart>existingEnd||existingStart>dayEnd)continue;
+  const collision=ranges.find(({start,end})=>start<=existingEnd&&existingStart<=end);
+  if(!collision)continue;
   const existingTime=String(existing.time||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
   const existingRange=opsReservationTimeRange(existing.time);
   let overlaps=false;
@@ -1481,24 +1511,54 @@ function opsValidateReservation(values){
   else if(candidateRange&&existingRange)overlaps=candidateRange.start<existingRange.end&&existingRange.start<candidateRange.end;
   else overlaps=time===existingTime;
   if(overlaps){
-   const when=opsDateIso(existing.date);
+   const when=opsDateIso(collision.start>existing.date?collision.start:existing.date);
    return '예약이 겹칩니다. '+(existing.name||'기존 예약')+' / '+existing.room+' / '+when+(existing.time?' '+existing.time:'')+' 일정과 충돌합니다.';
   }
  }
  return '';
 }
 
+function opsReservationFormError(message){
+ const panel=document.querySelector('.ops-form-panel');
+ if(!panel){alert(message);return;}
+ panel.querySelector('.notice.error')?.remove();
+ const msg=document.createElement('div');msg.className='notice error';msg.textContent=message;panel.prepend(msg);
+ msg.scrollIntoView({block:'nearest'});
+}
 async function opsSaveRecord(){
   const values=OPS_HEADERS.map((h,i)=>{
     const start=document.getElementById('opsField'+i+'_start'),end=document.getElementById('opsField'+i+'_end');
     if(start){const a=start.value,b=end?.value||'';return a&&b&&a!==b?a+' ~ '+b:(a||b||'');}
     return document.getElementById('opsField'+i)?.value||'';
   });
+  if(OPS_CURRENT_TAB==='사무실 예약'){
+    const dateIx=opsReservationDateIndex(),endIx=opsReservationEndIndex();
+    if(dateIx>=0){
+      const ranges=[];
+      let error='';
+      for(const row of document.querySelectorAll('#opsReservationDates [data-res-date-row]')){
+        const start=row.querySelector('[data-res-start]').value,end=row.querySelector('[data-res-end]').value;
+        if(!start&&!end)continue;
+        if(!start||!opsReservationDate(start)||end&&!opsReservationDate(end)){error='예약 시작 날짜를 확인해 주세요.';break;}
+        if(end&&end<start){error='종료일은 시작일보다 빠를 수 없습니다.';break;}
+        ranges.push({start,end:end||start});
+      }
+      if(!error&&!ranges.length)error='예약 날짜를 하나 이상 선택해 주세요.';
+      if(error){opsReservationFormError(error);return;}
+      ranges.sort((a,b)=>a.start.localeCompare(b.start));
+      const merged=[];
+      for(const range of ranges){
+        const last=merged[merged.length-1];
+        if(last&&range.start<=last.end){if(range.end>last.end)last.end=range.end;}
+        else merged.push({...range});
+      }
+      if(merged.length===1&&endIx>=0){values[dateIx]=merged[0].start;values[endIx]=merged[0].end===merged[0].start?'':merged[0].end;}
+      else{values[dateIx]=merged.map(({start,end})=>start===end?start:start+' ~ '+end).join(', ');if(endIx>=0)values[endIx]='';}
+    }
+  }
   const reservationError=opsValidateReservation(values);
   if(reservationError){
-    const old=document.querySelector('.ops-form-panel');
-    if(old){const msg=document.createElement('div');msg.className='notice error';msg.textContent=reservationError;old.prepend(msg);}
-    else alert(reservationError);
+    opsReservationFormError(reservationError);
     return;
   }
   try{
