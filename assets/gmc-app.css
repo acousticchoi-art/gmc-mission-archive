@@ -3,6 +3,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{font-size:16px;scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:#1d2a35;font-family:Arial,"Noto Sans KR",sans-serif;line-height:1.45;overflow-x:hidden}
+.password-help-link{display:block;width:100%;margin-top:14px;padding:8px;border:0;background:transparent;color:var(--n);font-weight:700;text-align:center;text-decoration:underline;text-underline-offset:3px}
 button,input,select,textarea{font:inherit}button{cursor:pointer;touch-action:manipulation}
 header{min-height:72px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 clamp(18px,5vw,72px);gap:18px;box-shadow:0 1px 0 rgba(23,52,79,.03)}
 .logo{font-weight:800;letter-spacing:.09em;font-size:15px;color:var(--n);white-space:nowrap}.logo span{font-weight:400;color:#77828d}

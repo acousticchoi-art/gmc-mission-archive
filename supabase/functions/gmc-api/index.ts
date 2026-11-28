@@ -3,6 +3,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 const API_URL = Deno.env.get('SUPABASE_URL') || '';
 const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
 const API_KEY = secretKeys.default || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+const RECOVERY_REDIRECT = Deno.env.get('GMC_RECOVERY_REDIRECT') || 'https://gmc-mission-archive-nemk.vercel.app/?password-recovery=1';
 const SESSION_TTL = 6 * 60 * 60;
 const enc = new TextEncoder();
 
@@ -54,6 +55,16 @@ async function insert(table: string, value: any) { return await db(table, { meth
 async function update(table: string, query: string, value: any) { return await db(`${table}?${query}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(value) }); }
 async function remove(table: string, query: string) { return await db(`${table}?${query}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); }
 async function rpc(name: string, value: any) { return await db(`rpc/${name}`, { method: 'POST', body: JSON.stringify(value) }); }
+async function authRequest(path: string, options: RequestInit = {}) {
+  const headers = new Headers(options.headers || {});
+  headers.set('apikey', API_KEY);
+  if (!headers.has('authorization')) headers.set('authorization', `Bearer ${API_KEY}`);
+  if (options.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
+  const r = await fetch(`${API_URL}/auth/v1/${path}`, { ...options, headers });
+  const text = await r.text(); let data: any = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  return { ok: r.ok, status: r.status, data };
+}
 
 function userPublic(u: any) { return { id: u.id, name: u.name, username: u.username, email: u.email || '', branch: u.branch || '', role: u.role, firstLogin: !!u.first_login }; }
 async function findUserById(id: string) { return await one('gmc_app_users', `id=eq.${encodeURIComponent(id)}&select=*`); }
@@ -74,6 +85,12 @@ async function session(token: unknown) {
 }
 async function admin(token: unknown) { const s = await session(token); if (s.role !== '관리자') throw new Error('권한이 없습니다.'); return s; }
 function validatePassword(p: unknown) { if (typeof p !== 'string' || p.length < 6) throw new Error('비밀번호는 6자 이상이어야 합니다.'); }
+function validEmail(value: string) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value); }
+async function ensureUniqueEmail(email: string, excludeId = '') {
+  if (!email) return;
+  const existing = await one('gmc_app_users', `email=ilike.${encodeURIComponent(email)}&select=id`);
+  if (existing && existing.id !== excludeId) throw new Error('이미 다른 계정에서 사용하는 이메일 주소입니다.');
+}
 async function nextId(table: string, column: string, prefix: string) {
   const data = await rows(table, `select=${column}&order=${column}.desc&limit=5000`); let n = 0;
   for (const r of data) { const m = safe(r[column]).match(new RegExp(`^${prefix}(\\d+)$`)); if (m) n = Math.max(n, +m[1]); }
@@ -226,13 +243,49 @@ async function api(action: string, args: any[], context: { clientIp?: string } =
       const u = result.user;
       return { ok: true, token: await makeSession(u), user: userPublic(u) };
     }
+    case 'requestPasswordRecovery': {
+      const username = safe(args[0]).trim();
+      const email = safe(args[1]).trim().toLowerCase();
+      const generic = { ok: true, message: '입력한 정보가 계정과 일치하면 비밀번호 재설정 메일을 보냈습니다.' };
+      if (!username || !validEmail(email)) return generic;
+      const rateKey = await digest(`recovery:${context.clientIp || 'unknown'}:${username.toLowerCase()}`);
+      if (Number(await rpc('gmc_login_rate_status', { p_identifier_hash: rateKey }) || 0) > 0) return generic;
+      await rpc('gmc_login_rate_failure', { p_identifier_hash: rateKey });
+      const u = await one('gmc_app_users', `username=ilike.${encodeURIComponent(username)}&status=eq.%ED%99%9C%EC%84%B1&select=id,email`);
+      if (!u || safe(u.email).trim().toLowerCase() !== email) return generic;
+
+      const created = await authRequest('admin/users', {
+        method: 'POST',
+        body: JSON.stringify({ email, password: `${crypto.randomUUID()}A1!`, email_confirm: true, user_metadata: { gmc_user_id: u.id } })
+      });
+      if (!created.ok && created.status !== 422) console.error('Recovery auth user creation failed', created.status);
+      const sent = await authRequest(`recover?redirect_to=${encodeURIComponent(RECOVERY_REDIRECT)}`, {
+        method: 'POST', body: JSON.stringify({ email })
+      });
+      if (!sent.ok) console.error('Recovery email request failed', sent.status);
+      return generic;
+    }
+    case 'completePasswordRecovery': {
+      const accessToken = safe(args[0]); const next = safe(args[1]); validatePassword(next);
+      if (!accessToken || accessToken.length > 4096) throw new Error('비밀번호 재설정 링크가 올바르지 않습니다.');
+      const verified = await authRequest('user', { headers: { authorization: `Bearer ${accessToken}` } });
+      const email = safe(verified.data?.email).trim().toLowerCase();
+      if (!verified.ok || !validEmail(email)) throw new Error('비밀번호 재설정 링크가 만료되었거나 올바르지 않습니다.');
+      const u = await one('gmc_app_users', `email=ilike.${encodeURIComponent(email)}&status=eq.%ED%99%9C%EC%84%B1&select=id`);
+      if (!u) throw new Error('비밀번호를 변경할 계정을 확인할 수 없습니다.');
+      const salt = crypto.randomUUID().replace(/-/g, ''); const hash = await digest(salt + next);
+      await rpc('gmc_complete_password_recovery', { p_user_id: u.id, p_token_hash: await digest(accessToken), p_password_salt: salt, p_password_hash: hash });
+      await authRequest('logout?scope=global', { method: 'POST', headers: { authorization: `Bearer ${accessToken}` } });
+      return { ok: true };
+    }
     case 'logout': return { ok: true };
     case 'me': { const s = await session(args[0]); return { ok: true, user: userPublic(s.user) }; }
     case 'changePassword': {
       const s = await session(args[0]); const oldPassword = args.length >= 3 ? args[1] : ''; const next = args.length >= 3 ? args[2] : args[1]; validatePassword(next);
       if (!s.user.first_login && !eq(await digest(s.user.password_salt + safe(oldPassword)), s.user.password_hash)) throw new Error('현재 비밀번호가 올바르지 않습니다.');
       const recoveryEmail = safe(args[3]).trim().toLowerCase();
-      if (s.user.first_login && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recoveryEmail)) throw new Error('비밀번호 찾기에 사용할 올바른 이메일 주소를 입력해 주세요.');
+      if (s.user.first_login && !validEmail(recoveryEmail)) throw new Error('비밀번호 찾기에 사용할 올바른 이메일 주소를 입력해 주세요.');
+      if (s.user.first_login) await ensureUniqueEmail(recoveryEmail, s.uid);
       const salt = crypto.randomUUID().replace(/-/g, ''); const hash = await digest(salt + safe(next));
       const changes: any = { password_salt: salt, password_hash: hash, first_login: false };
       if (s.user.first_login) changes.email = recoveryEmail;
@@ -264,10 +317,10 @@ async function api(action: string, args: any[], context: { clientIp?: string } =
     case 'updateMaterial': { await admin(args[0]); const d = args[2] || {}; await update('gmc_materials', `id=eq.${encodeURIComponent(args[1])}`, { title: safe(d.title), description: safe(d.description), category: safe(d.category), language: safe(d.language), author: safe(d.author), publication_year: safe(d.year), material_type: safe(d.fileType), status: d.status === '비공개' ? '비공개' : '공개', updated_at_text: nowText() }); return { ok: true }; }
     case 'deleteMaterial': { await admin(args[0]); await update('gmc_materials', `id=eq.${encodeURIComponent(args[1])}`, { status: '삭제', updated_at_text: nowText() }); return { ok: true }; }
     case 'adminMaterials': { await admin(args[0]); const data = await rows('gmc_materials', 'status=neq.%EC%82%AD%EC%A0%9C&select=*&order=registered_at.desc'); return { ok: true, materials: data.map(material) }; }
-    case 'createUser': { await admin(args[0]); const d = args[1] || {}; validatePassword(d.initialPassword); if (!d.name || !d.username || !d.role) throw new Error('필수 정보를 확인하세요.'); if (await one('gmc_app_users', `username=ilike.${encodeURIComponent(d.username)}&select=id`)) throw new Error('이미 존재하는 아이디입니다.'); const salt = crypto.randomUUID().replace(/-/g,''); const id = await nextId('gmc_app_users','id','M'); await insert('gmc_app_users', { id, name: safe(d.name), username: safe(d.username), email: safe(d.email), phone: safe(d.phone), branch: safe(d.branch), role: safe(d.role), password_hash: await digest(salt + d.initialPassword), password_salt: salt, first_login: true, status: '활성', registered_at: nowText(), source_data: {} }); return { ok: true, id }; }
+    case 'createUser': { await admin(args[0]); const d = args[1] || {}; validatePassword(d.initialPassword); if (!d.name || !d.username || !d.role) throw new Error('필수 정보를 확인하세요.'); if (await one('gmc_app_users', `username=ilike.${encodeURIComponent(d.username)}&select=id`)) throw new Error('이미 존재하는 아이디입니다.'); const email = safe(d.email).trim().toLowerCase(); if (email && !validEmail(email)) throw new Error('올바른 이메일 주소를 입력해 주세요.'); await ensureUniqueEmail(email); const salt = crypto.randomUUID().replace(/-/g,''); const id = await nextId('gmc_app_users','id','M'); await insert('gmc_app_users', { id, name: safe(d.name), username: safe(d.username), email, phone: safe(d.phone), branch: safe(d.branch), role: safe(d.role), password_hash: await digest(salt + d.initialPassword), password_salt: salt, first_login: true, status: '활성', registered_at: nowText(), source_data: {} }); return { ok: true, id }; }
     case 'listUsers': { await admin(args[0]); const data = await rows('gmc_app_users', 'select=*&order=id.asc'); return { ok: true, users: data.map((u: any) => ({ ...userPublic(u), phone: u.phone || '', status: u.status, created: u.registered_at, lastLogin: u.last_login_at })) }; }
     case 'loginHistory': { await admin(args[0]); const data = await rows('gmc_login_history', 'select=*&order=id.desc&limit=200'); return { ok: true, history: data.map((r: any) => ({ id: r.source_id || String(r.id), userId: r.user_id, name: r.name, username: r.username, role: r.role, branch: r.branch, loginAt: r.logged_in_at_text })) }; }
-    case 'updateUser': { const s = await admin(args[0]); const d = args[1] || {}; const u = await findUserById(d.id); if (!u) throw new Error('회원이 없습니다.'); if (d.id === s.uid && d.status === '비활성') throw new Error('현재 로그인한 관리자 계정은 비활성화할 수 없습니다.'); await update('gmc_app_users', `id=eq.${encodeURIComponent(d.id)}`, { name: d.name ?? u.name, username: d.username ?? u.username, email: d.email ?? u.email, phone: d.phone ?? u.phone, branch: d.branch ?? u.branch, role: d.role ?? u.role, status: d.status === '비활성' ? '비활성' : '활성' }); return { ok: true }; }
+    case 'updateUser': { const s = await admin(args[0]); const d = args[1] || {}; const u = await findUserById(d.id); if (!u) throw new Error('회원이 없습니다.'); if (d.id === s.uid && d.status === '비활성') throw new Error('현재 로그인한 관리자 계정은 비활성화할 수 없습니다.'); const email = safe(d.email ?? u.email).trim().toLowerCase(); if (email && !validEmail(email)) throw new Error('올바른 이메일 주소를 입력해 주세요.'); await ensureUniqueEmail(email, d.id); await update('gmc_app_users', `id=eq.${encodeURIComponent(d.id)}`, { name: d.name ?? u.name, username: d.username ?? u.username, email, phone: d.phone ?? u.phone, branch: d.branch ?? u.branch, role: d.role ?? u.role, status: d.status === '비활성' ? '비활성' : '활성' }); return { ok: true }; }
     case 'resetUserPassword': { await admin(args[0]); validatePassword(args[2]); const salt = crypto.randomUUID().replace(/-/g,''); await update('gmc_app_users', `id=eq.${encodeURIComponent(args[1])}`, { password_salt: salt, password_hash: await digest(salt + args[2]), first_login: true }); return { ok: true }; }
     case 'dashboard': { await admin(args[0]); const us = await rows('gmc_app_users','select=status'); const ms = await rows('gmc_materials','select=status,view_count'); return { ok: true, stats: { users: us.length, activeUsers: us.filter((x:any)=>x.status==='활성').length, materials: ms.filter((x:any)=>x.status==='공개').length, views: ms.reduce((a:number,x:any)=>a+Number(x.view_count||0),0) } }; }
     case 'backupStatus': { await admin(args[0]); const names: any = { '회원':'gmc_app_users','자료':'gmc_materials','즐겨찾기':'gmc_favorites','댓글':'gmc_comments','최근본자료':'gmc_recent_views','로그인이력':'gmc_login_history' }; const counts: any = {}; for (const [k,t] of Object.entries(names)) counts[k] = (await rows(t as string,'select=*&limit=10000')).length; return { ok: true, counts }; }

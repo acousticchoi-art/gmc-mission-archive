@@ -28,20 +28,78 @@ function nav(active='archive'){
     item('password','비밀번호','pw()')+item('logout','로그아웃','logout()','nav-logout');
 }
 
-function loginPage(message=''){
+function loginPage(message='',kind='error'){
   document.getElementById('nav').innerHTML='';
   document.getElementById('app').innerHTML=`
     <div class="login"><div class="loginbox">
       <h1>자료실 로그인</h1><p class="login-help">계정 관련은 행정간사에게 문의해주세요.</p>
-      ${message?`<div class="notice error">${E(message)}</div>`:''}
+      ${message?`<div class="notice ${kind==='ok'?'ok':'error'}">${E(message)}</div>`:''}
       <form class="form" onsubmit="event.preventDefault();login()">
         <label>아이디</label><input id="username" autocomplete="username" required>
         <label>비밀번호</label><input id="password" type="password" autocomplete="current-password" required>
         <button class="btn" style="width:100%;margin-top:18px" id="loginBtn">로그인</button>
+        <button class="password-help-link" type="button" onclick="forgotPasswordPage()">비밀번호를 잊으셨나요?</button>
       </form>
       <a href="https://drive.google.com/file/d/1vURFweEXptDVZ24329UCrKi2wv8_szYE/view?usp=drivesdk" target="_blank" rel="noopener" style="display:block;text-align:center;margin-top:18px;color:#17344f;font-size:12px;font-weight:700;text-decoration:none">사용자 매뉴얼 보기</a>
     </div></div>`;
   setTimeout(()=>document.getElementById('username')?.focus(),50);
+}
+
+function forgotPasswordPage(message=''){
+  document.getElementById('nav').innerHTML='';
+  document.getElementById('app').innerHTML=`<div class="login"><div class="loginbox">
+    <h1>비밀번호 찾기</h1><p class="login-help">첫 로그인 때 등록한 이메일로 재설정 링크를 보내드립니다.</p>
+    ${message?`<div class="notice ok">${E(message)}</div>`:''}
+    <form class="form" onsubmit="event.preventDefault();requestPasswordRecovery()">
+      <label>아이디</label><input id="recoveryUsername" autocomplete="username" required>
+      <label>등록 이메일</label><input id="recoveryRequestEmail" type="email" autocomplete="email" required>
+      <button id="recoveryRequestBtn" class="btn" type="submit" style="width:100%;margin-top:18px">재설정 메일 보내기</button>
+      <button class="password-help-link" type="button" onclick="loginPage()">로그인으로 돌아가기</button>
+    </form></div></div>`;
+}
+
+async function requestPasswordRecovery(){
+  const btn=document.getElementById('recoveryRequestBtn'); btn.disabled=true; btn.textContent='보내는 중...';
+  try{
+    const d=await A('requestPasswordRecovery',[document.getElementById('recoveryUsername').value.trim(),document.getElementById('recoveryRequestEmail').value.trim()]);
+    forgotPasswordPage(d.message||'입력한 정보가 계정과 일치하면 비밀번호 재설정 메일을 보냈습니다.');
+  }catch(e){alert(e.message)}
+  finally{if(document.getElementById('recoveryRequestBtn')){document.getElementById('recoveryRequestBtn').disabled=false;document.getElementById('recoveryRequestBtn').textContent='재설정 메일 보내기'}}
+}
+
+let RECOVERY_ACCESS_TOKEN='';
+function readRecoveryToken(){
+  const params=new URLSearchParams(location.hash.replace(/^#/,''));
+  if(params.get('type')!=='recovery')return '';
+  const token=params.get('access_token')||'';
+  if(token)history.replaceState(null,'',location.pathname+'?password-recovery=1');
+  return token;
+}
+
+function recoveryPasswordPage(token){
+  RECOVERY_ACCESS_TOKEN=token;
+  document.getElementById('nav').innerHTML='';
+  document.getElementById('app').innerHTML=`<div class="login"><div class="loginbox">
+    <h1>새 비밀번호 설정</h1><p class="login-help">사용할 새 비밀번호를 입력해 주세요.</p>
+    <form class="form" onsubmit="event.preventDefault();completePasswordRecovery()">
+      <label>새 비밀번호</label><input id="recoveryNewPassword" type="password" minlength="6" autocomplete="new-password" required>
+      <label>새 비밀번호 확인</label><input id="recoveryNewPassword2" type="password" minlength="6" autocomplete="new-password" required>
+      <button id="recoveryCompleteBtn" class="btn" type="submit" style="width:100%;margin-top:18px">비밀번호 변경</button>
+    </form></div></div>`;
+}
+
+async function completePasswordRecovery(){
+  const next=document.getElementById('recoveryNewPassword').value;
+  const confirm=document.getElementById('recoveryNewPassword2').value;
+  if(next.length<6)return alert('새 비밀번호는 6자 이상이어야 합니다.');
+  if(next!==confirm)return alert('새 비밀번호가 서로 다릅니다.');
+  const btn=document.getElementById('recoveryCompleteBtn'); btn.disabled=true; btn.textContent='변경 중...';
+  try{
+    await A('completePasswordRecovery',[RECOVERY_ACCESS_TOKEN,next]);
+    RECOVERY_ACCESS_TOKEN=''; history.replaceState(null,'',location.pathname);
+    loginPage('비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요.','ok');
+  }catch(e){alert(e.message)}
+  finally{if(document.getElementById('recoveryCompleteBtn')){document.getElementById('recoveryCompleteBtn').disabled=false;document.getElementById('recoveryCompleteBtn').textContent='비밀번호 변경'}}
 }
 
 async function login(){
@@ -2002,6 +2060,8 @@ async function logout(){
 }
 
 async function boot(){
+  const recoveryToken=readRecoveryToken();
+  if(recoveryToken){T='';ME=null;localStorage.removeItem('gmc_token');recoveryPasswordPage(recoveryToken);return}
   if(!T){loginPage();return}
   try{
     const d=await A('me',[T]);
