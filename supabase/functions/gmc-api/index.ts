@@ -231,8 +231,12 @@ async function api(action: string, args: any[], context: { clientIp?: string } =
     case 'changePassword': {
       const s = await session(args[0]); const oldPassword = args.length >= 3 ? args[1] : ''; const next = args.length >= 3 ? args[2] : args[1]; validatePassword(next);
       if (!s.user.first_login && !eq(await digest(s.user.password_salt + safe(oldPassword)), s.user.password_hash)) throw new Error('현재 비밀번호가 올바르지 않습니다.');
+      const recoveryEmail = safe(args[3]).trim().toLowerCase();
+      if (s.user.first_login && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recoveryEmail)) throw new Error('비밀번호 찾기에 사용할 올바른 이메일 주소를 입력해 주세요.');
       const salt = crypto.randomUUID().replace(/-/g, ''); const hash = await digest(salt + safe(next));
-      await update('gmc_app_users', `id=eq.${encodeURIComponent(s.uid)}`, { password_salt: salt, password_hash: hash, first_login: false }); return { ok: true };
+      const changes: any = { password_salt: salt, password_hash: hash, first_login: false };
+      if (s.user.first_login) changes.email = recoveryEmail;
+      await update('gmc_app_users', `id=eq.${encodeURIComponent(s.uid)}`, changes); return { ok: true };
     }
     case 'categories': { await session(args[0]); const c = await rows('gmc_categories', 'enabled=eq.true&select=name&order=name.asc'); return { ok: true, categories: c.map((x: any) => x.name) }; }
     case 'homeData': { const s = await session(args[0]); const data = await rpc('gmc_home_data', { p_user_id: s.uid }); const materials = Array.isArray(data?.materials) ? data.materials.map(material) : []; return { ok: true, categories: data?.categories || [], materials, favoriteIds: materials.filter((x: any) => x.favorite).map((x: any) => x.id) }; }

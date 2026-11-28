@@ -1972,6 +1972,7 @@ async function pw(force=false){
   nav('password');
   document.getElementById('app').innerHTML=`<div class="container"><div class="panel"><div class="form">
   <h2>비밀번호 변경</h2>${force?'<div class="notice">첫 로그인입니다. 새 비밀번호를 설정해 주세요.</div>':''}
+  ${force?`<label>비밀번호 찾기용 이메일</label><input id="recoveryEmail" type="email" value="${E(ME?.email||'')}" autocomplete="email" placeholder="example@email.com" required><div class="meta" style="margin-top:-6px;margin-bottom:8px">비밀번호를 잊었을 때 본인 확인에 사용할 이메일 주소입니다.</div>`:''}
   <div class="notice" style="line-height:1.7;margin:12px 0 18px"><strong>비밀번호 입력 안내</strong><br>새 비밀번호를 첫 번째 칸에 입력한 다음, 아래 확인 칸에 <strong>똑같은 비밀번호를 한 번 더 입력</strong>해 주세요. 두 칸의 비밀번호가 서로 같아야 변경됩니다. 비밀번호는 6자 이상이어야 합니다.</div>
   ${force?'':'<label>현재 비밀번호</label><input id="oldpw" type="password" autocomplete="current-password">'}
   <label>새 비밀번호</label><input id="newpw" type="password" minlength="6" autocomplete="new-password" required>
@@ -1982,12 +1983,14 @@ async function pw(force=false){
 
 async function changePw(){
   const oldPassword=document.getElementById('oldpw')?.value||'';
+  const recoveryEmail=document.getElementById('recoveryEmail')?.value.trim()||'';
   const newPassword=document.getElementById('newpw').value;
   const confirmPassword=document.getElementById('newpw2').value;
+  if(document.getElementById('recoveryEmail') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recoveryEmail))return alert('비밀번호 찾기에 사용할 올바른 이메일 주소를 입력해 주세요.');
   if(newPassword.length<6)return alert('새 비밀번호는 6자 이상이어야 합니다.');
   if(newPassword!==confirmPassword)return alert('새 비밀번호가 서로 다릅니다.');
   try{
-    await A('changePassword',[T,oldPassword,newPassword]);
+    await A('changePassword',[T,oldPassword,newPassword,recoveryEmail]);
     alert('비밀번호가 변경되었습니다. 다시 로그인해 주세요.');
     T='';ME=null;localStorage.removeItem('gmc_token');loginPage();
   }catch(e){alert(e.message)}
@@ -2002,7 +2005,9 @@ async function boot(){
   if(!T){loginPage();return}
   try{
     const d=await A('me',[T]);
-    ME=d.user||d; await home();
+    ME=d.user||d;
+    if(ME && (ME.firstLogin===true || ME.firstLogin==='Y' || ME.firstLogin==='예')){pw(true);return}
+    await home();
   }catch(e){T='';ME=null;localStorage.removeItem('gmc_token');loginPage();}
 }
 
