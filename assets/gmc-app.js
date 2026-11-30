@@ -773,6 +773,7 @@ async function hrDeletePerson(rowNumber){
  try{await A('opsDeleteRow',[T,'회원명단',rowNumber]);const fam=HR_STATE.families.filter(x=>x.name!==p.name);await A('hrSaveFamilies',[T,fam]);await opsRenderHR();hrClosePerson();}
  catch(e){alert('회원 삭제 중 문제가 발생했습니다: '+e.message);}
 }
+function hrBranchIndex(headers){const clean=h=>String(h??'').normalize('NFC').replace(/\s+/g,'');const direct=headers.findIndex(h=>/^(지부|소속지부)$/.test(clean(h)));return direct>=0?direct:headers.findIndex(h=>/^(소속|지부명|소속지부명)$/.test(clean(h)));}
 function hrRenderList(resultsOnly=false){
  const host=document.getElementById('hrList');if(!host)return;
  const branchOpen=new Map([...host.querySelectorAll('details[data-hr-branch]')].map(el=>[el.dataset.hrBranch,el.open]));
@@ -881,7 +882,7 @@ async function opsRenderHR(){
   const researchNameIdx=cix(/성명|이름/),researchMembersIdx=cix(/부코디|위원|구성원/);
   const researchNames=new Set();
   if(researchRow){const lead=String(researchRow.values[researchNameIdx]||'').trim();(String(researchRow.values[researchMembersIdx]||'').split(/[·ㆍ,、/&\\n]+/).map(x=>x.trim()).filter(Boolean)).forEach(n=>researchNames.add(n));}
-  const ni=ix(m.headers,/성명|이름/),bi=ix(m.headers,/지부/),ri=ix(m.headers,/GMC.*직책|직책/),li=ix(m.headers,/사역지역/),si=ix(m.headers,/사역시작일|사역 시작일|선교.*시작일|파송일/),mai=ix(m.headers,/주요사역|주요 사역/);
+  const ni=ix(m.headers,/성명|이름/),bi=hrBranchIndex(m.headers),ri=ix(m.headers,/GMC.*직책|직책/),li=ix(m.headers,/사역지역|사역 지역|^선교사역$/),si=ix(m.headers,/사역시작일|사역 시작일|선교.*시작일|파송일/),mai=ix(m.headers,/주요사역|주요 사역|^주사역$/);
   HR_STATE.people=m.records.map(x=>{const name=String(x.values[ni]||'').trim(),base=String(x.values[ri]||'').trim()||'사원',isResearch=researchNames.has(name);return {name,branch:String(x.values[bi]??'').normalize('NFC').trim()||'미분류',role:isResearch?(base==='사원'?'연구위원':base+' · 연구위원'):base,place:x.values[li]||'',start:si>=0?String(x.values[si]||''):'',major:mai>=0?String(x.values[mai]||''):'',v:x.values,headers:m.headers,rowNumber:x.rowNumber};}).filter(x=>x.name);
   const pi=ix(mk.headers,/부모|선교사/),mi=ix(mk.headers,/MK 이름|이름/),yi=ix(mk.headers,/출생연도/),ri2=ix(mk.headers,/거주 여부|거주/);
   HR_STATE.mkHeaders=mk.headers||[];HR_STATE.mk=mk.records.map(x=>({parent:x.values[pi]||'',name:x.values[mi]||'',birth:x.values[yi]||'',resident:x.values[ri2]||''})).filter(x=>x.name);
@@ -943,7 +944,7 @@ async function opsRenderOrganization(){
   const mapPoints=mapPlaces.map(p=>({...p,count:regionUnits.get(p.name)||0})).filter(p=>p.count>0);
   const mapSvg='<div class="org-region-map"><div id="orgRegionLeaflet" role="application" aria-label="미얀마 지역별 유닛 분포 지도"></div></div>';
   const summaryHtml='<section class="org-summary"><div class="org-summary-head"><div><small>GMC ORGANIZATION SUMMARY</small><h3>선교부 현황 요약</h3></div><span>실시간 등록 데이터 기준</span></div><div class="org-summary-kpis"><article><small>전체 회원</small><strong>'+mr.filter(r=>String(r.values[summaryMemberNameIndex]||'').trim()).length+'</strong><span>명</span></article><article><small>전체 유닛</small><strong>'+units.length+'</strong><span>가정</span></article><article><small>전체 MK</small><strong>'+mkCount+'</strong><span>명</span><div class="org-mk-breakdown"><span>미얀마 거주 <b>'+mkResidence.myanmar+'</b></span><span>해외 <b>'+mkResidence.overseas+'</b></span>'+(mkResidence.unknown?'<span>미기재 <b>'+mkResidence.unknown+'</b></span>':'')+'</div></article><article><small>현재 안식년</small><strong>'+activeSabbaticals.length+'</strong><span>가정</span></article></div><div class="org-summary-bottom"><section><h4>지역별 유닛 현황</h4>'+(regionSummary.length?'<div class="org-region-list">'+regionSummary.map(([name,count])=>'<div><span>'+E(name)+(name==='미분류'&&unclassifiedUnits.length?' · '+unclassifiedUnits.map(u=>E(u.head.name)).join(', '):'')+'</span><b>'+count+' 유닛</b></div>').join('')+'</div>'+mapSvg:'<p>지역 정보가 등록되어 있지 않습니다.</p>')+'</section><section><h4>현재 안식년 중인 선교사</h4>'+(activeSabbaticals.length?'<div class="org-sabbatical-list">'+activeSabbaticals.sort((a,b)=>String(a.endDate).localeCompare(String(b.endDate))).map(x=>'<div><b>'+E(x.unit.head.name)+'</b><span>'+E(x.startDate)+' ~ '+E(x.endDate)+'까지</span></div>').join('')+'</div>':'<p>현재 안식년 중인 유닛이 없습니다.</p>')+'</section></div></section>';
-  const memberBranchIndex=mh.findIndex(h=>/지부/.test(String(h||'')));
+  const memberBranchIndex=hrBranchIndex(mh);
   const memberRoleIndex=mh.findIndex(h=>/GMC.*직책|직책/.test(String(h||'')));
   const branchMembers=new Map();
   mr.forEach(r=>{const b=String(r.values[memberBranchIndex]||'').trim();const n=String(r.values[summaryMemberNameIndex]||'').trim();if(!b||!n)return;if(!branchMembers.has(b))branchMembers.set(b,[]);branchMembers.get(b).push({name:n,role:String(memberRoleIndex>=0?r.values[memberRoleIndex]||'사원':'사원').trim()||'사원'});});
