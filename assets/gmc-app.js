@@ -1078,10 +1078,10 @@ function opsReservationEndIndex(){return OPS_HEADERS.findIndex(h=>/종료일|반
 function opsReservationData(){
  const dateIx=opsReservationDateIndex();
  const ix=re=>OPS_HEADERS.findIndex(h=>re.test(String(h)));
- const timeIx=ix(/시간|이용시간|사용시간/),nameIx=ix(/예약자|신청자|성명|이름/),roomIx=ix(/장소|공간|회의실|사무실/),purposeIx=ix(/목적|용도|내용|비고/),endIx=ix(/종료일|반납일/);
+ const timeIx=ix(/시간|이용시간|사용시간/),nameIx=ix(/예약자|신청자|성명|이름/),roomIx=ix(/장소|공간|회의실|사무실/),purposeIx=ix(/회의명|목적|용도|내용|비고/),endIx=ix(/종료일|반납일/);
  return OPS_RECORDS.map(row=>{
   const ranges=dateIx>=0?opsReservationRanges(row.values[dateIx],row.values[endIx]):[];
-  return ranges.map(({start:date,end:endDate})=>({row,date,endDate,time:String(row.values[timeIx]||''),name:String(row.values[nameIx]||''),room:String(row.values[roomIx]||''),purpose:String(row.values[purposeIx]||'')}));
+  return ranges.map(({start:date,end:endDate})=>({row,date,endDate,time:String(row.values[timeIx]||''),name:String(row.values[nameIx]||''),room:roomIx<0?'사무실':String(row.values[roomIx]||''),purpose:String(row.values[purposeIx]||'')}));
  }).flat();
 }
 function opsReservationSetView(v){OPS_RES_VIEW=v;opsRenderReservationCalendar();}
@@ -1095,7 +1095,7 @@ function opsRenderReservationCalendar(){
  const nav='<div class="ops-event-toolbar"><div class="ops-event-nav"><button class="btn light" onclick="opsReservationShift(-1)">‹</button><strong>'+title+'</strong><button class="btn light" onclick="opsReservationShift(1)">›</button><button class="btn light" onclick="opsReservationToday()">오늘</button></div><div class="ops-event-actions"><div class="ops-event-views"><button class="btn '+(OPS_RES_VIEW==='year'?'':'light')+'" onclick="opsReservationSetView(\'year\')">연간</button><button class="btn '+(OPS_RES_VIEW==='month'?'':'light')+'" onclick="opsReservationSetView(\'month\')">월간</button></div><button class="btn" onclick="opsOpenForm()">＋ 예약 등록</button></div></div>';
  const search='<div class="ops-table-tools"><input id="opsReservationSearch" type="search" value="'+E(currentSearch)+'" placeholder="예약자·장소·목적 검색" oninput="opsRenderReservationCalendar()"><span>'+reservations.length+'건 예약</span></div>';
  const q=currentSearch.trim().toLowerCase(),filtered=reservations.filter(x=>!q||[x.name,x.room,x.purpose,x.time].join(' ').toLowerCase().includes(q));
- const chip=x=>'<button class="ops-event-chip planned" onclick="opsOpenForm('+x.row.rowNumber+')" title="'+E([x.time,x.name,x.room,x.purpose].filter(Boolean).join(' · '))+'"><span>'+E([x.time,x.name,x.room].filter(Boolean).join(' · ')||x.purpose||'예약')+'</span></button>';
+ const chip=x=>'<button class="ops-event-chip planned" onclick="opsOpenForm('+x.row.rowNumber+')" title="'+E([x.time,x.name,x.room,x.purpose].filter(Boolean).join(' · '))+'"><span>'+E([x.time,x.purpose,x.name].filter(Boolean).join(' · ')||x.room||'예약')+'</span></button>';
  let body='';
  if(OPS_RES_VIEW==='year'){
   body='<div class="ops-year-grid">'+months.map((m,mi)=>{const monthStart=new Date(OPS_RES_YEAR,mi,1),monthEnd=new Date(OPS_RES_YEAR,mi+1,0,23,59,59);const list=filtered.filter(x=>x.date<=monthEnd&&x.endDate>=monthStart);return '<button class="ops-year-month" onclick="OPS_RES_MONTH='+mi+';opsReservationSetView(\'month\')"><strong>'+m+'</strong><span>'+list.length+'건 예약</span><div>'+list.slice(0,3).map(x=>'<small>'+x.date.getDate()+'일 · '+E(x.name||x.room||x.purpose||'예약')+'</small>').join('')+(list.length>3?'<small>외 '+(list.length-3)+'건</small>':'')+'</div></button>';}).join('')+'</div>';
@@ -1490,8 +1490,7 @@ function opsValidateReservation(values){
  if(dateIx<0)return '';
  const ranges=opsReservationRanges(values[dateIx],values[endIx]);
  if(!ranges.length)return '예약 날짜를 확인해 주세요.';
- if(roomIx<0)return '';
- const room=String(values[roomIx]||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+ const room=roomIx<0?'사무실':String(values[roomIx]||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
  if(!room)return '예약 공간을 입력해 주세요.';
  const time=String(timeIx>=0?values[timeIx]||'':'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
  const candidateRange=opsReservationTimeRange(values[timeIx]||'');
