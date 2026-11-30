@@ -2565,3 +2565,36 @@ html body #app > .container.ops-page .ops-table-wrap {
   }
 }
 
+
+/* Office reservation — scoped to the operations design system */
+.res-form-panel{max-width:980px;margin:0 auto}
+.res-form{display:flex;flex-direction:column;gap:16px}
+.res-form [hidden]{display:none!important}
+.res-section{background:#fff;border:1px solid #e0e7ed;border-radius:12px;padding:20px}
+.res-heading{display:flex;align-items:flex-start;gap:12px;margin-bottom:16px}
+.res-heading>b{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:9px;background:#eaf1f7;color:#17344f;font-size:12px;font-weight:800}
+.res-heading h4{margin:0 0 3px;font-size:16px;line-height:1.4;color:#17344f}
+.res-heading p,.res-help{margin:0;color:#71808d;font-size:12px;line-height:1.6}
+.res-choices{display:grid;gap:10px}
+.res-types{grid-template-columns:repeat(2,minmax(0,1fr))}
+.res-modes{grid-template-columns:repeat(3,minmax(0,1fr))}
+.res-choice{display:flex;align-items:center;gap:10px;min-width:0;margin:0;border:1px solid #d6dfe6;border-radius:10px;padding:13px 14px;background:#fbfcfd;cursor:pointer;box-sizing:border-box}
+.res-choice input{width:17px;height:17px;flex:none;margin:0;accent-color:#17344f}
+.res-choice span{min-width:0;display:flex;flex-direction:column;gap:3px}
+.res-choice strong{font-size:14px;color:#17344f;line-height:1.4}
+.res-choice small{font-size:11px;color:#71808d;line-height:1.4;overflow-wrap:anywhere}
+.res-choice:has(input:checked){border-color:#476b89;background:#edf3f8;box-shadow:0 0 0 1px #476b89}
+.res-choice:focus-within{outline:2px solid #7890a5;outline-offset:2px}
+.res-dates-wrap{border-top:1px solid #e7edf2;margin-top:16px;padding-top:16px}
+#opsReservationDates{display:flex;flex-direction:column;gap:10px}
+.res-date-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:9px;max-width:640px}
+.res-date-row.is-range{grid-template-columns:repeat(2,minmax(0,1fr))}
+.res-date-row.is-range:has(.res-remove){grid-template-columns:repeat(2,minmax(0,1fr)) auto}
+.res-remove{width:40px;height:44px;border:1px solid #d6dfe6;background:#f3f6f8;color:#526779;border-radius:8px;font-size:22px;cursor:pointer}
+.res-add{margin-top:10px;width:auto!important}
+.res-help{margin-top:9px}
+.res-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 17px}
+.res-actions{border-top:1px solid #e0e7ed;padding-top:14px}
+.res-actions button:disabled{opacity:.45;cursor:not-allowed}
+#opsContent .ops-event-chip.res-lodging,.ops-event-legend .res-lodging{background:#e8f3ed;color:#286345}
+@media(max-width:700px){.res-section{padding:14px}.res-form{gap:12px}.res-choice{padding:10px 8px;gap:6px}.res-choice strong{font-size:13px}.res-choice small{font-size:10px}.res-modes{gap:6px}.res-modes .res-choice{align-items:flex-start;flex-direction:column}.res-info{grid-template-columns:1fr;gap:12px}.res-date-row.is-range:has(.res-remove){grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.res-remove{width:34px;height:46px}.res-date-row input{min-width:0}.res-heading{gap:9px}.res-heading>b{width:30px;height:30px}.res-actions{padding-top:12px}}
