@@ -145,6 +145,7 @@ module.exports = async (req, res) => {
     }, 30000);
 
     res.status(upstream.status);
+    res.setHeader('cache-control', 'private, no-store');
     res.setHeader('content-type', upstream.headers.get('content-type') || 'application/json; charset=UTF-8');
     return res.end(upstreamText);
   } catch (e) {
