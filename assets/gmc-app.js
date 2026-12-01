@@ -2,7 +2,37 @@
   const API='/api';
 let T=localStorage.getItem('gmc_token')||'',ME=null,CATS=[],FAVS=new Set(),ARCHIVE_MATERIALS=[],HOME_DATA_LOADED=false;
 
+// Shared browser inactivity clock. No additional network polling.
+const GMC_IDLE_MS=30*60*1000,GMC_ACTIVITY_KEY='gmc_last_activity',GMC_IDLE_NOTICE='gmc_idle_notice';
+let gmcLastWrite=0;
+function gmcActivityTime(){try{return Number(localStorage.getItem(GMC_ACTIVITY_KEY)||0)||0}catch(e){return 0}}
+function gmcIdleLock(message){
+ if(!T)return;
+ T='';ME=null;
+ try{localStorage.removeItem('gmc_token');localStorage.removeItem(GMC_ACTIVITY_KEY);sessionStorage.removeItem('gmcArchiveSearchState');sessionStorage.setItem(GMC_IDLE_NOTICE,message)}catch(e){}
+ // Reload clears sensitive in-memory datasets and pending UI callbacks.
+ location.reload();
+}
+function gmcCheckIdle(now=Date.now()){
+ if(!T)return false;
+ const last=gmcActivityTime();
+ if(last&&now-last>=GMC_IDLE_MS){gmcIdleLock('30분 동안 사용하지 않아 보안을 위해 로그아웃했습니다. 다시 로그인해 주세요.');return true;}
+ return false;
+}
+function gmcTouch(force=false,now=Date.now()){
+ if(!T||gmcCheckIdle(now))return;
+ if(force||now-gmcLastWrite>=5000){try{localStorage.setItem(GMC_ACTIVITY_KEY,String(now));gmcLastWrite=now}catch(e){}}
+}
+function gmcStartActivity(){gmcLastWrite=Date.now();try{localStorage.setItem(GMC_ACTIVITY_KEY,String(gmcLastWrite))}catch(e){}}
+['pointerdown','keydown','touchstart','scroll'].forEach(type=>window.addEventListener(type,()=>{if(T&&ME)gmcTouch()},{passive:true,capture:true}));
+window.addEventListener('focus',()=>gmcCheckIdle());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)gmcCheckIdle()});
+window.addEventListener('pageshow',()=>gmcCheckIdle());
+window.addEventListener('storage',event=>{if(event.key==='gmc_token'&&T&&event.newValue!==T){T='';ME=null;location.reload();}});
+setInterval(()=>gmcCheckIdle(),15000);
+
 async function A(action,args=[],timeoutMs=45000){
+  if(T&&args[0]===T&&gmcCheckIdle())throw new Error('세션이 만료되었습니다.');
   const ctl=new AbortController();
   const timer=setTimeout(()=>ctl.abort(),timeoutMs);
   try{
@@ -106,7 +136,7 @@ async function login(){
   const btn=document.getElementById('loginBtn'); btn.disabled=true; btn.textContent='로그인 중...';
   try{
     const d=await A('login',[document.getElementById('username').value.trim(),document.getElementById('password').value]);
-    T=d.token||''; ME=d.user||null; localStorage.setItem('gmc_token',T);
+    T=d.token||''; ME=d.user||null; gmcStartActivity(); localStorage.setItem('gmc_token',T);
     if(ME && (ME.firstLogin===true || ME.firstLogin==='Y' || ME.firstLogin==='예')){pw(true); return}
     await home();
   }catch(e){loginPage(e.message)}
@@ -2195,14 +2225,16 @@ async function changePw(){
 }
 
 async function logout(){
-  try{if(T)await A('logout',[T])}catch(e){}
-  T='';ME=null;localStorage.removeItem('gmc_token');loginPage();
+  if(!T){loginPage();return;}
+  gmcIdleLock('로그아웃했습니다.');
 }
 
 async function boot(){
   const recoveryToken=readRecoveryToken();
   if(recoveryToken){T='';ME=null;localStorage.removeItem('gmc_token');recoveryPasswordPage(recoveryToken);return}
-  if(!T){loginPage();return}
+  if(!T){let msg='';try{msg=sessionStorage.getItem(GMC_IDLE_NOTICE)||'';sessionStorage.removeItem(GMC_IDLE_NOTICE)}catch(e){}loginPage(msg,msg==='로그아웃했습니다.'?'ok':'error');return}
+  if(gmcCheckIdle())return;
+  if(!gmcActivityTime())gmcStartActivity();
   try{
     const d=await A('me',[T]);
     ME=d.user||d;
