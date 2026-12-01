@@ -567,6 +567,7 @@ async function opsDashboard(selected){
   if(!ME||ME.role!=='관리자')return;
   nav('ops');
   selected=selected||'조직관리';
+  if(selected==='결제 요청서')selected='재정 요청서';if(selected==='결제 목록')selected='재정 목록';
   document.getElementById('app').innerHTML=
     '<div class="container admin-page ops-page">'+
       '<div class="admin-head ops-page-head"><div><h2>운영 대시보드</h2></div></div>'+
@@ -583,13 +584,13 @@ async function opsDashboard(selected){
       {title:'조직 · 인사',items:['조직관리','회원관리']},
       {title:'사역 · 행정',items:['행사관리','업무관리']},
       {title:'시설 · 자산',items:['사무실 예약','사무실 비품대장']},
-      {title:'결제',items:['결제 요청서','결제 목록']}
+      {title:'재정',items:['재정 요청서','재정 목록']}
     ];
     document.getElementById('opsTabs').innerHTML=menuGroups.map(group=>
       '<section class="ops-menu-group"><h3>'+group.title+'</h3><div class="ops-menu-items">'+group.items.map(name=>{
-        const exists=name==='회원관리'||name==='결제 요청서'||name==='결제 목록'||!!OPS_TAB_INFO.find(x=>x.name===name&&x.exists);
-        if(name==='결제 요청서')return '<button type="button" class="ops-tab'+(selected===name?' active':'')+'" onclick="opsPaymentRequest()">결제 요청서</button>';
-        if(name==='결제 목록')return '<button type="button" class="ops-tab'+(selected===name?' active':'')+'" onclick="opsPaymentList()">결제 목록</button>';
+        const exists=name==='회원관리'||name==='재정 요청서'||name==='재정 목록'||!!OPS_TAB_INFO.find(x=>x.name===name&&x.exists);
+        if(name==='재정 요청서')return '<button type="button" class="ops-tab'+(selected===name?' active':'')+'" onclick="opsPaymentRequest()">재정 요청서</button>';
+        if(name==='재정 목록')return '<button type="button" class="ops-tab'+(selected===name?' active':'')+'" onclick="opsPaymentList()">재정 목록</button>';
         if(name==='조직관리')return '<button type="button" class="ops-tab'+((selected==='조직관리'||selected==='지부현황'||selected==='지역선교부 코디')?' active':'')+'" onclick="opsRenderOrganization()">조직관리</button>';
         if(name==='회원관리')return '<button type="button" class="ops-tab'+(selected==='인사관리'?' active':'')+'" onclick="opsRenderHR()">회원관리</button>';
         return '<button type="button" class="ops-tab'+(name===selected?' active':'')+'" '+(!exists?'disabled':'')+' data-tab="'+E(name)+'" onclick="opsOpenTab(this.dataset.tab)">'+E(name)+'</button>';
@@ -602,8 +603,8 @@ async function opsDashboard(selected){
       if(label)label.textContent='다른 메뉴 보기';
       document.querySelector('.ops-page')?.classList.add('ops-mk-focus');
     }
-    if(selected==='결제 요청서'){opsPaymentRequest();return;}
-    if(selected==='결제 목록'){await opsPaymentList();return;}
+    if(selected==='재정 요청서'){opsPaymentRequest();return;}
+    if(selected==='재정 목록'){await opsPaymentList();return;}
     if(selected==='인사관리'){await opsRenderHR();return;}
     if(selected==='조직관리'||selected==='지부현황'||selected==='지역선교부 코디'){await opsRenderOrganization();return;}
     if(!OPS_TAB_NAMES.includes(selected)||!OPS_TAB_INFO.some(x=>x.name===selected&&x.exists)){await opsRenderOrganization();return;}
@@ -1165,19 +1166,19 @@ function opsResetMkFilters(){
 async function opsPaymentList(){
  if(!ME||ME.role!=='관리자')return;
  opsCollapseMenuOnMobile();OPS_CURRENT_TAB='결제 요청서';OPS_EDIT_ROW=null;
- document.querySelectorAll('.ops-tab').forEach(b=>b.classList.toggle('active',b.textContent.trim()==='결제 목록'));
+ document.querySelectorAll('.ops-tab').forEach(b=>b.classList.toggle('active',b.textContent.trim()==='재정 목록'));
  const c=document.getElementById('opsContent');if(!c)return;
  c.innerHTML='<div class="notice">불러오는 중입니다.</div>';
  try{
   const d=await A('opsListRows',[T,'결제 요청서']),rows=(d.records||[]).slice().reverse();
   window.__gmcPaySavedRows=rows;
-  c.innerHTML='<div class="ops-section-head"><div><h3>결제 목록</h3></div><button class="btn" type="button" onclick="opsPaymentRequest()">새 결제 요청</button></div>'+
+  c.innerHTML='<div class="ops-section-head"><div><h3>재정 목록</h3></div><button class="btn" type="button" onclick="opsPaymentRequest()">새 재정 요청</button></div>'+
    '<div class="panel" style="margin-top:14px;padding:14px"><div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><input id="payListSearch" placeholder="요청자, 소속, 요청일 검색" oninput="opsPayFilterList()" style="flex:1;min-width:190px;padding:10px;border:1px solid var(--line);border-radius:8px"><select id="payListStatus" onchange="opsPayFilterList()" style="padding:10px;border:1px solid var(--line);border-radius:8px"><option value="">전체 상태</option><option>접수</option><option>검토 중</option><option>지급 완료</option><option>반려</option></select></div><div id="payListTable">'+opsPayListTable(rows)+'</div></div>';
- }catch(e){c.innerHTML='<div class="notice error">결제 목록을 불러오지 못했습니다: '+E(e.message)+'</div><button class="btn light" onclick="opsPaymentList()">다시 시도</button>';}
+ }catch(e){c.innerHTML='<div class="notice error">재정 목록을 불러오지 못했습니다: '+E(e.message)+'</div><button class="btn light" onclick="opsPaymentList()">다시 시도</button>';}
 }
 function opsPayListTable(rows){
  if(!rows.length)return '<div class="ops-empty" style="padding:28px;text-align:center"><h3>등록된 요청이 없습니다.</h3></div>';
- return '<div class="pay-list-table-wrap"><table class="ops-table pay-list-table"><thead><tr><th>요청일</th><th>요청자</th><th>소속 / 부서</th><th>결제 합계</th><th>상태</th><th>관리</th></tr></thead><tbody>'+rows.map(r=>{const v=r.values||[];return '<tr><td data-label="요청일">'+E(v[1]||'')+'</td><td data-label="요청자"><b>'+E(v[2]||'')+'</b></td><td data-label="소속 / 부서">'+E(v[3]||'')+'</td><td data-label="결제 합계">'+E(v[4]||'')+'</td><td data-label="상태">'+E(v[5]||'접수')+'</td><td data-label="관리"><button class="btn light" type="button" onclick="opsPayOpenSavedFromList('+r.rowNumber+')">요청서 열기</button></td></tr>';}).join('')+'</tbody></table></div><div class="meta" style="margin-top:10px">총 '+rows.length+'건</div>';
+ return '<div class="pay-list-table-wrap"><table class="ops-table pay-list-table"><thead><tr><th>요청일</th><th>요청자</th><th>소속 / 부서</th><th>요청 합계</th><th>상태</th><th>관리</th></tr></thead><tbody>'+rows.map(r=>{const v=r.values||[];return '<tr><td data-label="요청일">'+E(v[1]||'')+'</td><td data-label="요청자"><b>'+E(v[2]||'')+'</b></td><td data-label="소속 / 부서">'+E(v[3]||'')+'</td><td data-label="요청 합계">'+E(v[4]||'')+'</td><td data-label="상태">'+E(v[5]||'접수')+'</td><td data-label="관리"><button class="btn light" type="button" onclick="opsPayOpenSavedFromList('+r.rowNumber+')">요청서 열기</button></td></tr>';}).join('')+'</tbody></table></div><div class="meta" style="margin-top:10px">총 '+rows.length+'건</div>';
 }
 function opsPayFilterList(){
  const q=String(document.getElementById('payListSearch')?.value||'').trim().toLowerCase();
@@ -1188,13 +1189,13 @@ function opsPayFilterList(){
 async function opsPayOpenSavedFromList(rowNumber){
  const row=(window.__gmcPaySavedRows||[]).find(r=>r.rowNumber===rowNumber);
  if(!row){alert('저장된 요청을 찾지 못했습니다. 목록을 새로고침해 주세요.');return;}
- await opsDashboard('결제 요청서');window.__gmcPaySavedRows=[row];opsPayOpenSaved(rowNumber);
+ await opsDashboard('재정 요청서');window.__gmcPaySavedRows=[row];opsPayOpenSaved(rowNumber);
 }
 
 function opsPaymentRequest(){
   if(!ME||ME.role!=='관리자')return;
   OPS_CURRENT_TAB='결제 요청서';OPS_EDIT_ROW=null;
-  document.querySelectorAll('.ops-tab').forEach(b=>b.classList.toggle('active',b.textContent.trim()==='결제 요청서'));
+  document.querySelectorAll('.ops-tab').forEach(b=>b.classList.toggle('active',b.textContent.trim()==='재정 요청서'));
   const c=document.getElementById('opsContent');if(!c)return;
   const today=new Date(),date=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
   window.__gmcPayEditingRow=null;window.__gmcPayItems=[{id:1,description:'',amount:'',currency:'MMK'}];window.__gmcPayItemSeq=1;
@@ -1227,7 +1228,7 @@ function opsPaymentRequest(){
   '.pay-saved-list{margin-top:14px;border:1px solid #dce4ea;border-radius:9px;padding:12px;background:#fbfcfd;max-height:360px;overflow:auto}'+
   '.pay-saved-row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:10px 2px;border-bottom:1px solid #e5eaee;font-size:12px}'+
   '.pay-preview{background:#eef2f5;border-radius:10px;padding:12px;overflow:auto}'+
-  '.pay-paper{width:100%;max-width:560px;margin:auto;background:#fff;box-shadow:0 3px 14px #102b4418;padding:24px;color:#172c40}'+
+  '.pay-paper{width:100%;max-width:560px;margin:auto;background:#fff;box-shadow:0 3px 14px #102b4418;padding:42px 24px 32px;color:#172c40}'+
   '.pay-signs{display:grid;grid-template-columns:1fr 1fr;border:1px solid #233b52;margin:18px 0}'+
   '.pay-sign{min-height:82px;text-align:center;border-right:1px solid #233b52}.pay-sign:last-child{border:0}'+
   '.pay-sign b{display:block;background:#203b56;color:#fff;padding:7px;font-size:12px}.pay-sign span{display:block;padding:21px 4px;color:#8a9299;font-size:11px}'+
@@ -1239,52 +1240,57 @@ function opsPaymentRequest(){
   '.pay-paper .pay-section{font-size:12px;font-weight:800;margin:19px 0 9px}'+
   '.pay-paper .pay-total{font-weight:800;font-size:11px;margin:12px 0 17px;line-height:1.9}'+
   '.pay-paper .pay-footer{text-align:center;border-top:2px solid #203b56;padding-top:12px;margin-top:23px;font-size:10px;letter-spacing:.08em}'+
-  '@media(max-width:760px){.pay-wrap{grid-template-columns:1fr}.pay-panel{padding:13px}.pay-preview{padding:7px}.pay-paper{padding:16px}.pay-item-grid{grid-template-columns:minmax(0,1fr) 95px 88px;gap:6px}.pay-item-grid input,.pay-item-grid select{padding:8px;font-size:12px}}'+
-  '@media(max-width:520px){.pay-fields{grid-template-columns:1fr}.pay-field.full{grid-column:auto}.pay-payout-grid{grid-template-columns:1fr}.pay-actions{display:grid;grid-template-columns:1fr 1fr}.pay-actions .btn{width:100%;min-height:42px;padding:9px 7px;font-size:13px}.pay-paper{padding:10px;overflow-wrap:anywhere}.pay-paper table{table-layout:fixed;font-size:10px}.pay-paper th,.pay-paper td{padding:6px 4px;overflow-wrap:anywhere;word-break:break-word}.pay-signs{margin:12px 0}.pay-sign{min-height:70px}.pay-sign span{padding:16px 3px}}'+
-  '@media(max-width:700px){.pay-list-table-wrap{overflow:visible!important}.pay-list-table{display:block!important;width:100%!important;min-width:0!important}.pay-list-table thead{display:none!important}.pay-list-table tbody{display:grid!important;gap:10px!important}.pay-list-table tr{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px 12px!important;padding:13px!important;border:1px solid #dfe7ed!important;border-radius:11px!important;background:#fff!important}.pay-list-table td{display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:4px!important;min-width:0!important;padding:2px!important;border:0!important;white-space:normal!important;overflow-wrap:anywhere!important;font-size:13px!important}.pay-list-table td:before{content:attr(data-label)!important;color:#718596!important;font-size:11px!important;font-weight:700!important}.pay-list-table td[data-label="결제 합계"]{grid-column:1/-1!important}.pay-list-table td[data-label="관리"]{grid-column:1/-1!important;display:flex!important;flex-direction:row!important;justify-content:flex-end!important;padding-top:8px!important;border-top:1px solid #edf1f4!important}.pay-list-table td[data-label="관리"]:before{margin-right:auto!important}.pay-list-table td[data-label="관리"] .btn{min-height:38px!important}}'+
+  '@media(max-width:760px){.pay-wrap{grid-template-columns:1fr}.pay-panel{padding:13px}.pay-preview{padding:7px}.pay-paper{padding:34px 16px 24px}.pay-item-grid{grid-template-columns:minmax(0,1fr) 95px 88px;gap:6px}.pay-item-grid input,.pay-item-grid select{padding:8px;font-size:12px}}'+
+  '@media(max-width:520px){.pay-fields{grid-template-columns:1fr}.pay-field.full{grid-column:auto}.pay-payout-grid{grid-template-columns:1fr}.pay-actions{display:grid;grid-template-columns:1fr 1fr}.pay-actions .btn{width:100%;min-height:42px;padding:9px 7px;font-size:13px}.pay-paper{padding:28px 10px 20px;overflow-wrap:anywhere}.pay-paper table{table-layout:fixed;font-size:10px}.pay-paper th,.pay-paper td{padding:6px 4px;overflow-wrap:anywhere;word-break:break-word}.pay-signs{margin:12px 0}.pay-sign{min-height:70px}.pay-sign span{padding:16px 3px}}'+
+  '@media(max-width:700px){.pay-list-table-wrap{overflow:visible!important}.pay-list-table{display:block!important;width:100%!important;min-width:0!important}.pay-list-table thead{display:none!important}.pay-list-table tbody{display:grid!important;gap:10px!important}.pay-list-table tr{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px 12px!important;padding:13px!important;border:1px solid #dfe7ed!important;border-radius:11px!important;background:#fff!important}.pay-list-table td{display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:4px!important;min-width:0!important;padding:2px!important;border:0!important;white-space:normal!important;overflow-wrap:anywhere!important;font-size:13px!important}.pay-list-table td:before{content:attr(data-label)!important;color:#718596!important;font-size:11px!important;font-weight:700!important}.pay-list-table td[data-label="요청 합계"]{grid-column:1/-1!important}.pay-list-table td[data-label="관리"]{grid-column:1/-1!important;display:flex!important;flex-direction:row!important;justify-content:flex-end!important;padding-top:8px!important;border-top:1px solid #edf1f4!important}.pay-list-table td[data-label="관리"]:before{margin-right:auto!important}.pay-list-table td[data-label="관리"] .btn{min-height:38px!important}}'+
   '@media(max-width:390px){.pay-item-grid{grid-template-columns:1fr 1fr}.pay-item-grid .pay-desc{grid-column:1/-1}}'+
   '</style>'+
   '<div class="pay-wrap"><section class="pay-panel">'+
-  '<div class="admin-kicker">PAYMENT DOCUMENT</div><h3>결제 요청 정보 입력</h3>'+
+  '<div class="admin-kicker">FINANCE DOCUMENT</div><h3>재정 요청 정보 입력</h3>'+
   '<div class="pay-fields">'+
   '<div class="pay-field"><label>요청일</label><input id="payDate" type="date" value="'+date+'" oninput="opsPayPreview()"></div>'+
   '<div class="pay-field"><label>요청자</label><input id="payName" placeholder="성명" oninput="opsPayPreview()"></div>'+
   '<div class="pay-field"><label>소속 / 부서</label><input id="payDept" placeholder="지부 또는 부서" oninput="opsPayPreview()"></div>'+
   '<div class="pay-field"><label>연락처</label><input id="payPhone" placeholder="연락처" oninput="opsPayPreview()"></div>'+
-  '<div class="pay-field full"><label>통화별 수령 방법</label><div class="pay-payout-grid">'+opsPayPayoutEditor('MMK','미얀마 짯 (MMK)')+opsPayPayoutEditor('KRW','한국 원화 (KRW)')+'</div></div>'+
-  '<div class="pay-field full"><label>결제 항목</label><div id="payItems" class="pay-items"></div><button type="button" class="pay-add" onclick="opsPayAddItem()">＋ 결제 항목 추가</button></div>'+
+  '<div class="pay-field full" style="border-top:1px solid #e0e7ed;padding-top:12px"><strong style="font-size:13px;color:#17344f">행사 정보</strong></div>'+
+  '<div class="pay-field full"><label for="payEventTitle">행사제목</label><input id="payEventTitle" placeholder="행사 또는 사역 제목" oninput="opsPayPreview()"></div>'+
+  '<div class="pay-field full"><label for="payEventDateTime">일시</label><input id="payEventDateTime" placeholder="예: 2026-12-08 ~ 12-10 / 10:00" oninput="opsPayPreview()"></div>'+
+  '<div class="pay-field"><label for="payEventPlace">장소</label><input id="payEventPlace" placeholder="행사 장소" oninput="opsPayPreview()"></div>'+
+  '<div class="pay-field"><label for="payEventParticipants">참가인원</label><input id="payEventParticipants" type="number" min="0" step="1" inputmode="numeric" placeholder="명" oninput="opsPayPreview()"></div>'+
+  '<div class="pay-field full" style="border-top:1px solid #e0e7ed;padding-top:12px"><label>통화별 수령 방법</label><div class="pay-payout-grid">'+opsPayPayoutEditor('MMK','미얀마 짯 (MMK)')+opsPayPayoutEditor('KRW','한국 원화 (KRW)')+'</div></div>'+
+  '<div class="pay-field full"><label>요청 항목</label><div id="payItems" class="pay-items"></div><button type="button" class="pay-add" onclick="opsPayAddItem()">＋ 요청 항목 추가</button></div>'+
   '<div class="pay-field full"><label>첨부 자료</label><input id="payAttach" placeholder="견적서, 영수증 등 (선택)" oninput="opsPayPreview()"></div>'+
   '<div class="pay-field full"><label>비고</label><textarea id="payNote" rows="2" placeholder="추가 전달 사항" oninput="opsPayPreview()"></textarea></div>'+
   '</div><div class="pay-actions"><button class="btn" type="button" onclick="opsPaySave()">요청서 저장</button><button class="btn light" type="button" onclick="opsPayDownload()">이미지 다운로드</button><button class="btn light" type="button" onclick="opsPayShare()">카카오톡 공유</button></div><div id="paySavedList" class="pay-saved-list" hidden></div>'+
   ''+
-  '</section><section class="pay-panel"><div class="admin-kicker">LIVE PREVIEW</div><h3>결제 요청서 미리보기</h3><div class="pay-preview"><div class="pay-paper" id="payPaper"></div></div></section></div>';
+  '</section><section class="pay-panel"><div class="admin-kicker">LIVE PREVIEW</div><h3>재정 요청서 미리보기</h3><div class="pay-preview"><div class="pay-paper" id="payPaper"></div></div></section></div>';
   opsPayRenderItems();opsPayMethodChanged();opsPayPreview();
 }
 async function opsPaySave(){
   if(!ME||ME.role!=='관리자')return;
   if(!opsPayValidate())return;
   const totals=opsPayTotals();
-  const payload={date:opsPayVal('payDate'),name:opsPayVal('payName'),dept:opsPayVal('payDept'),phone:opsPayVal('payPhone'),attach:opsPayVal('payAttach'),note:opsPayVal('payNote'),payouts:Object.fromEntries(['MMK','KRW'].map(c=>[c,{method:opsPayVal('payMethod_'+c)||'현금',provider:opsPayVal('payProvider_'+c),number:opsPayVal('payReceiverNumber_'+c)}])),items:(window.__gmcPayItems||[]).map(x=>({...x})),totals};
+  const payload={date:opsPayVal('payDate'),name:opsPayVal('payName'),dept:opsPayVal('payDept'),phone:opsPayVal('payPhone'),eventTitle:opsPayVal('payEventTitle'),eventDateTime:opsPayVal('payEventDateTime'),eventPlace:opsPayVal('payEventPlace'),eventParticipants:opsPayVal('payEventParticipants'),attach:opsPayVal('payAttach'),note:opsPayVal('payNote'),payouts:Object.fromEntries(['MMK','KRW'].map(c=>[c,{method:opsPayVal('payMethod_'+c)||'현금',provider:opsPayVal('payProvider_'+c),number:opsPayVal('payReceiverNumber_'+c)}])),items:(window.__gmcPayItems||[]).map(x=>({...x})),totals};
   if(!payload.name){alert('요청자를 입력해 주세요.');document.getElementById('payName')?.focus();return;}
   const id='PAY-'+Date.now(),summary=[totals.MMK?'MMK '+opsPayFormat(totals.MMK,'MMK'):'',totals.KRW?'KRW '+opsPayFormat(totals.KRW,'KRW'):''].filter(Boolean).join(' / ');
-  try{if(window.__gmcPayEditingRow){const old=(window.__gmcPaySavedRows||[]).find(r=>r.rowNumber===window.__gmcPayEditingRow);const oldValues=old?.values||[];await A('opsUpdateRow',[T,'결제 요청서',window.__gmcPayEditingRow,[oldValues[0]||id,payload.date,payload.name,payload.dept,summary,oldValues[5]||'접수',JSON.stringify(payload),oldValues[7]||new Date().toISOString()]]);alert('수정 내용을 저장했습니다.');}else{await A('opsCreateRow',[T,'결제 요청서',[id,payload.date,payload.name,payload.dept,summary,'접수',JSON.stringify(payload),new Date().toISOString()]]);alert('결제 요청서를 저장했습니다.');}window.__gmcPayEditingRow=null;await opsPaymentList();}
+  try{if(window.__gmcPayEditingRow){const old=(window.__gmcPaySavedRows||[]).find(r=>r.rowNumber===window.__gmcPayEditingRow);const oldValues=old?.values||[];await A('opsUpdateRow',[T,'결제 요청서',window.__gmcPayEditingRow,[oldValues[0]||id,payload.date,payload.name,payload.dept,summary,oldValues[5]||'접수',JSON.stringify(payload),oldValues[7]||new Date().toISOString()]]);alert('수정 내용을 저장했습니다.');}else{await A('opsCreateRow',[T,'결제 요청서',[id,payload.date,payload.name,payload.dept,summary,'접수',JSON.stringify(payload),new Date().toISOString()]]);alert('재정 요청서를 저장했습니다.');}window.__gmcPayEditingRow=null;await opsPaymentList();}
   catch(e){alert('저장하지 못했습니다: '+e.message);}
 }
 async function opsPayShowList(){
   const box=document.getElementById('paySavedList');if(!box)return;
   box.hidden=false;box.innerHTML='<div class="meta">저장된 요청을 불러오는 중...</div>';
   try{const d=await A('opsListRows',[T,'결제 요청서']),rows=(d.records||[]).slice().reverse();
-    if(!rows.length){box.innerHTML='<b>저장된 결제 요청이 없습니다.</b>';return;}
+    if(!rows.length){box.innerHTML='<b>저장된 재정 요청이 없습니다.</b>';return;}
     window.__gmcPaySavedRows=rows;
-    box.innerHTML='<div style="font-weight:800;color:#30485e;margin-bottom:8px">저장된 결제 요청 ('+rows.length+'건)</div>'+rows.map(r=>{const v=r.values||[];return '<div class="pay-saved-row"><div><b>'+E(v[1]||'')+' · '+E(v[2]||'')+'</b><div class="meta">'+E(v[3]||'')+' · '+E(v[4]||'')+' · '+E(v[5]||'접수')+'</div></div><button class="btn light" type="button" onclick="opsPayOpenSaved('+r.rowNumber+')">열기</button></div>';}).join('');
+    box.innerHTML='<div style="font-weight:800;color:#30485e;margin-bottom:8px">저장된 재정 요청 ('+rows.length+'건)</div>'+rows.map(r=>{const v=r.values||[];return '<div class="pay-saved-row"><div><b>'+E(v[1]||'')+' · '+E(v[2]||'')+'</b><div class="meta">'+E(v[3]||'')+' · '+E(v[4]||'')+' · '+E(v[5]||'접수')+'</div></div><button class="btn light" type="button" onclick="opsPayOpenSaved('+r.rowNumber+')">열기</button></div>';}).join('');
   }catch(e){box.innerHTML='<div class="error notice">목록을 불러오지 못했습니다: '+E(e.message)+'</div>';}
 }
 function opsPayOpenSaved(rowNumber){
   const row=(window.__gmcPaySavedRows||[]).find(r=>r.rowNumber===rowNumber);if(!row){alert('저장된 요청을 찾지 못했습니다.');return;}
   try{const data=JSON.parse(row.values?.[6]||'{}');
     window.__gmcPayEditingRow=rowNumber;const saveBtn=document.querySelector('.pay-actions button[onclick="opsPaySave()"]');if(saveBtn)saveBtn.textContent='수정 저장';
-    const ids={date:'payDate',name:'payName',dept:'payDept',phone:'payPhone',attach:'payAttach',note:'payNote'};
-    Object.keys(ids).forEach(k=>{const el=document.getElementById(ids[k]);if(el)el.value=data[k]||'';});
+    const ids={date:'payDate',name:'payName',dept:'payDept',phone:'payPhone',eventTitle:'payEventTitle',eventDateTime:'payEventDateTime',eventPlace:'payEventPlace',eventParticipants:'payEventParticipants',attach:'payAttach',note:'payNote'};
+    Object.keys(ids).forEach(k=>{const el=document.getElementById(ids[k]);if(el)el.value=data[k]??'';});
     ['MMK','KRW'].forEach(c=>{const q=data.payouts?.[c]||{};const m=document.getElementById('payMethod_'+c);if(m)m.value=q.method||'현금';const v=document.getElementById('payProvider_'+c);if(v)v.value=q.provider||'';const n=document.getElementById('payReceiverNumber_'+c);if(n)n.value=q.number||'';opsPayPayoutChanged(c);});
     window.__gmcPayItems=(data.items||[]).map((x,n)=>({...x,id:n+1}));window.__gmcPayItemSeq=window.__gmcPayItems.length;
     if(!window.__gmcPayItems.length){window.__gmcPayItems=[{id:1,description:'',amount:'',currency:'MMK'}];window.__gmcPayItemSeq=1;}
@@ -1295,14 +1301,14 @@ function opsPayAddItem(){
   const items=window.__gmcPayItems||[];items.push({id:++window.__gmcPayItemSeq,description:'',amount:'',currency:'MMK'});opsPayRenderItems();opsPayPreview();
 }
 function opsPayRemoveItem(id){
-  const items=window.__gmcPayItems||[];if(items.length<=1){alert('결제 항목은 최소 1건이 필요합니다.');return;}
+  const items=window.__gmcPayItems||[];if(items.length<=1){alert('요청 항목은 최소 1건이 필요합니다.');return;}
   window.__gmcPayItems=items.filter(x=>x.id!==id);opsPayRenderItems();opsPayPreview();
 }
 function opsPayRenderItems(){
   const box=document.getElementById('payItems');if(!box)return;
   box.innerHTML=(window.__gmcPayItems||[]).map((item,i)=>
     '<div class="pay-item"><div class="pay-item-head"><span>항목 '+(i+1)+'</span><button type="button" class="pay-remove" onclick="opsPayRemoveItem('+item.id+')">삭제</button></div>'+
-    '<div class="pay-item-grid"><div class="pay-desc"><label>결제 내용</label><input data-pay-id="'+item.id+'" data-pay-field="description" value="'+E(item.description)+'" placeholder="예: 교통비, 물품 구입" oninput="opsPayItemChanged(this)"></div>'+
+    '<div class="pay-item-grid"><div class="pay-desc"><label>요청 내용</label><input data-pay-id="'+item.id+'" data-pay-field="description" value="'+E(item.description)+'" placeholder="예: 교통비, 물품 구입" oninput="opsPayItemChanged(this)"></div>'+
     '<div><label>금액</label><input data-pay-id="'+item.id+'" data-pay-field="amount" value="'+E(item.amount)+'" inputmode="decimal" placeholder="금액" oninput="opsPayItemChanged(this)"></div>'+
     '<div><label>통화</label><select data-pay-id="'+item.id+'" data-pay-field="currency" onchange="opsPayItemChanged(this)"><option value="MMK" '+(item.currency==='MMK'?'selected':'')+'>MMK 짯</option><option value="KRW" '+(item.currency==='KRW'?'selected':'')+'>KRW 원</option></select></div></div></div>'
   ).join('');
@@ -1339,6 +1345,7 @@ function opsPayTotals(){
   return totals;
 }
 function opsPayFormat(n,currency){return Number(n||0).toLocaleString('en-US')+(currency==='KRW'?' 원':' 짯');}
+function opsPayEventFields(){return [['행사제목',opsPayVal('payEventTitle')],['일시',opsPayVal('payEventDateTime')],['장소',opsPayVal('payEventPlace')],['참가인원',opsPayVal('payEventParticipants')!==''?opsPayVal('payEventParticipants')+'명':'']];}
 function opsPayPreview(){
   const paper=document.getElementById('payPaper');if(!paper)return;
   const rows=(window.__gmcPayItems||[]).map((x,i)=>'<tr><td style="text-align:center">'+(i+1)+'</td><td>'+E(x.description)+'</td><td style="text-align:right">'+E(x.amount?Number(String(x.amount).replace(/,/g,'')).toLocaleString('en-US'): '')+'</td><td style="text-align:center">'+E(x.currency)+'</td></tr>').join('');
@@ -1348,26 +1355,27 @@ function opsPayPreview(){
   const receiveRows=[];
   if(totals.MMK)receiveRows.push('<tr><th>MMK 수령 방법</th><td>'+E(opsPayPayoutInfo('MMK'))+'</td></tr>');
   if(totals.KRW)receiveRows.push('<tr><th>KRW 수령 방법</th><td>'+E(opsPayPayoutInfo('KRW'))+'</td></tr>');
-  paper.innerHTML='<h2 class="pay-doc-title">결제 요청서</h2><div class="pay-doc-sub">PAYMENT REQUEST FORM</div>'+
+  paper.innerHTML='<h2 class="pay-doc-title">재정 요청서</h2><div class="pay-doc-sub">FINANCIAL REQUEST FORM</div>'+
     '<div class="pay-signs"><div class="pay-sign"><b>행정 코디네이터</b><span>서명 또는 인</span></div><div class="pay-sign"><b>지역대표</b><span>서명 또는 인</span></div></div>'+
     '<div class="pay-section">기본 정보</div><table><tr><th>요청일</th><td>'+E(opsPayVal('payDate'))+'</td></tr><tr><th>요청자</th><td>'+E(opsPayVal('payName'))+'</td></tr><tr><th>소속 / 부서</th><td>'+E(opsPayVal('payDept'))+'</td></tr><tr><th>연락처</th><td>'+E(opsPayVal('payPhone'))+'</td></tr>'+receiveRows.join('')+'</table>'+
-    '<div class="pay-section">결제 내역</div><table><thead><tr><th style="width:8%">No.</th><th>내용</th><th style="width:25%">금액</th><th style="width:16%">통화</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+    '<div class="pay-section">행사 정보</div><table>'+opsPayEventFields().map(([label,value])=>'<tr><th>'+E(label)+'</th><td>'+E(value)+'</td></tr>').join('')+'</table>'+
+    '<div class="pay-section">요청 내역</div><table><thead><tr><th style="width:8%">No.</th><th>내용</th><th style="width:25%">금액</th><th style="width:16%">통화</th></tr></thead><tbody>'+rows+'</tbody></table>'+
     '<div class="pay-total">통화별 합계<br>'+(summary.length?summary.map(E).join('<br>'):'금액 미입력')+'</div>'+
     '<div class="pay-section">첨부 및 비고</div><table><tr><th>첨부 자료</th><td>'+E(opsPayVal('payAttach'))+'</td></tr><tr><th>비고</th><td>'+opsPayEscape(opsPayVal('payNote'))+'</td></tr></table>'+
-    '<p style="text-align:center;font-size:11px;margin:18px 0 9px">위와 같이 결제를 요청합니다.</p><p style="text-align:center;font-size:11px">요청자 : '+E(opsPayVal('payName'))+' (서명)</p><div class="pay-footer">GMS 미얀마 지역선교부</div>';
+    '<p style="text-align:center;font-size:11px;margin:18px 0 9px">위와 같이 재정 지원을 요청합니다.</p><p style="text-align:center;font-size:11px">요청자 : '+E(opsPayVal('payName'))+' (서명)</p><div class="pay-footer">GMS 미얀마 지역선교부</div>';
 }
 function opsPayCanvas(){
   opsPayPreview();
   const paper=document.getElementById('payPaper');if(!paper)throw new Error('미리보기를 찾을 수 없습니다.');
-  const canvas=document.createElement('canvas'),scale=2,W=620,H=877;canvas.width=W*scale;canvas.height=H*scale;
-  const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
-  const L=42,R=578,WIDTH=536;let y=34;
+  const canvas=document.createElement('canvas'),scale=2,W=620;const ctx=canvas.getContext('2d');
+  const draw=H=>{canvas.width=W*scale;canvas.height=H*scale;ctx.scale(scale,scale);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  const L=42,R=578,WIDTH=536;let y=74;
   const line=(x1,y1,x2,y2,color='#cbd4dc',width=1)=>{ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
   const txt=(t,x,yy,size=10,color='#172c40',weight='400',align='left')=>{ctx.fillStyle=color;ctx.font=weight+' '+size+'px Arial, \"Noto Sans KR\", sans-serif';ctx.textAlign=align;ctx.fillText(String(t??''),x,yy);};
-  const wrap=(value,maxChars)=>{const out=[];String(value||'').split(/\r?\n/).forEach(part=>{if(!part){out.push('');return;}let line='';for(const ch of part){if(line.length>=maxChars){out.push(line);line='';}line+=ch;}out.push(line);});return out.length?out:[''];};
+  const wrap=(value,maxWidth)=>{ctx.font='400 9px Arial, "Noto Sans KR", sans-serif';const out=[];String(value||'').split(/\r?\n/).forEach(part=>{if(!part){out.push('');return;}let line='';for(const ch of part){if(line&&ctx.measureText(line+ch).width>maxWidth){out.push(line);line='';}line+=ch;}out.push(line);});return out.length?out:[''];};
   const section=t=>{ctx.fillStyle='#17344f';ctx.fillRect(L,y-9,5,5);txt(t,L+12,y,11,'#17344f','700');y+=17;};
-  const row=(label,value,height=31)=>{ctx.fillStyle='#edf1f5';ctx.fillRect(L,y,112,height);ctx.strokeStyle='#cbd4dc';ctx.strokeRect(L,y,WIDTH,height);line(L+112,y,L+112,y+height);txt(label,L+8,y+height/2+3,9,'#24394d','700');wrap(value,68).slice(0,Math.max(1,Math.floor((height-7)/13))).forEach((v,i)=>txt(v,L+121,y+17+i*12,9));y+=height;};
-  txt('결제 요청서',310,y,23,'#17344f','700','center');y+=18;txt('PAYMENT REQUEST FORM',310,y,9,'#71808d','400','center');y+=18;
+  const row=(label,value,minHeight=27)=>{const lines=wrap(value,WIDTH-130),height=Math.max(minHeight,lines.length*13+12);ctx.fillStyle='#edf1f5';ctx.fillRect(L,y,112,height);ctx.strokeStyle='#cbd4dc';ctx.strokeRect(L,y,WIDTH,height);line(L+112,y,L+112,y+height);txt(label,L+8,y+height/2+3,9,'#24394d','700');lines.forEach((v,i)=>txt(v,L+121,y+16+i*13,9));y+=height;};
+  txt('재정 요청서',310,y,23,'#17344f','700','center');y+=18;txt('FINANCIAL REQUEST FORM',310,y,9,'#71808d','400','center');y+=18;
   ctx.fillStyle='#203b56';ctx.fillRect(L,y,WIDTH,22);txt('행정 코디네이터',L+134,y+15,10,'#fff','700','center');txt('지역대표',R-134,y+15,10,'#fff','700','center');
   ctx.strokeStyle='#203b56';ctx.strokeRect(L,y,WIDTH,74);line(310,y,310,y+74,'#203b56');txt('서명 또는 인',L+134,y+59,9,'#89939b','400','center');txt('서명 또는 인',R-134,y+59,9,'#89939b','400','center');y+=91;
   section('기본 정보');
@@ -1375,16 +1383,17 @@ function opsPayCanvas(){
   const totals=opsPayTotals();
   if(totals.MMK)row('MMK 수령',opsPayPayoutInfo('MMK'),38);
   if(totals.KRW)row('KRW 수령',opsPayPayoutInfo('KRW'),38);
-  y+=10;
-  section('결제 내역');
+  y+=12;section('행사 정보');opsPayEventFields().forEach(([label,value])=>row(label,value));
+  y+=12;
+  section('요청 내역');
   const items=window.__gmcPayItems||[],col=[L,L+35,L+345,L+455,R];
   ctx.fillStyle='#edf1f5';ctx.fillRect(L,y,WIDTH,23);ctx.strokeStyle='#cbd4dc';ctx.strokeRect(L,y,WIDTH,23);
-  ['No.','결제 내용','금액','통화'].forEach((v,i)=>{if(i>0)line(col[i],y,col[i],y+23);txt(v,(col[i]+col[i+1])/2,y+15,9,'#24394d','700','center');});y+=23;
+  ['No.','요청 내용','금액','통화'].forEach((v,i)=>{if(i>0)line(col[i],y,col[i],y+23);txt(v,(col[i]+col[i+1])/2,y+15,9,'#24394d','700','center');});y+=23;
   items.forEach((item,i)=>{
-    const descLines=wrap(item.description,38),h=Math.max(33,descLines.length*14+12);
+    const descLines=wrap(item.description,col[2]-col[1]-18),h=Math.max(33,descLines.length*14+12);
     ctx.strokeStyle='#cbd4dc';ctx.strokeRect(L,y,WIDTH,h);for(let j=1;j<4;j++)line(col[j],y,col[j],y+h);
     txt(i+1,(col[0]+col[1])/2,y+16,9,'#172c40','400','center');
-    descLines.slice(0,4).forEach((v,j)=>txt(v,col[1]+9,y+19+j*13,9));
+    descLines.forEach((v,j)=>txt(v,col[1]+9,y+19+j*13,9));
     const amount=item.amount?Number(String(item.amount).replace(/,/g,'')).toLocaleString('en-US'):'';
     txt(amount,col[3]-7,y+16,9,'#172c40','400','right');txt(item.currency,(col[3]+col[4])/2,y+16,9,'#172c40','400','center');y+=h;
   });
@@ -1392,18 +1401,21 @@ function opsPayCanvas(){
   if(totals.MMK){txt('MMK  '+opsPayFormat(totals.MMK,'MMK'),L+8,y,9);y+=16;}
   if(totals.KRW){txt('KRW  '+opsPayFormat(totals.KRW,'KRW'),L+8,y,9);y+=13;}
   y+=13;section('첨부 및 비고');row('첨부 자료',opsPayVal('payAttach'),38);row('비고',opsPayVal('payNote'),58);y+=23;
-  txt('위와 같이 결제를 요청합니다.',310,y,10,'#172c40','400','center');y+=28;txt('요청자 : '+opsPayVal('payName')+'  (서명)',310,y,9,'#172c40','400','center');y+=36;line(L,y,R,y,'#203b56',1.5);txt('GMS 미얀마 지역선교부',310,y+15,9,'#526477','700','center');
+  txt('위와 같이 재정 지원을 요청합니다.',310,y,10,'#172c40','400','center');y+=28;txt('요청자 : '+opsPayVal('payName')+'  (서명)',310,y,9,'#172c40','400','center');y+=36;line(L,y,R,y,'#203b56',1.5);txt('GMS 미얀마 지역선교부',310,y+15,9,'#526477','700','center');
+  return y+15+42;};
+  const requiredHeight=draw(877);if(requiredHeight>877)draw(Math.ceil(requiredHeight));
   return new Promise(resolve=>canvas.toBlob(b=>resolve(b),'image/png'));
 }
 async function opsPayDownload(){
   if(!ME||ME.role!=='관리자')return;
   if(!opsPayValidate())return;
-  try{const blob=await opsPayCanvas();if(!blob)throw new Error('이미지를 만들지 못했습니다.');const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='GMC_결제요청서_'+(opsPayVal('payDate')||'').replace(/-/g,'')+'.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}
+  try{const blob=await opsPayCanvas();if(!blob)throw new Error('이미지를 만들지 못했습니다.');const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='GMC_재정요청서_'+(opsPayVal('payDate')||'').replace(/-/g,'')+'.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}
   catch(e){alert(e.message||'이미지 다운로드에 실패했습니다.');}
 }
 function opsPayValidate(){
+  const people=opsPayVal('payEventParticipants');if(people!==''&&(!Number.isInteger(Number(people))||Number(people)<0)){alert('참가인원은 0 이상의 정수로 입력해 주세요.');document.getElementById('payEventParticipants')?.focus();return false;}
   const items=window.__gmcPayItems||[];
-  if(!items.length||items.some(x=>!x.description.trim()||!x.amount.trim()||!Number.isFinite(Number(String(x.amount).replace(/,/g,'')))||Number(String(x.amount).replace(/,/g,''))<0)){alert('각 결제 항목의 내용과 올바른 금액을 입력해 주세요.');return false;}
+  if(!items.length||items.some(x=>!x.description.trim()||!x.amount.trim()||!Number.isFinite(Number(String(x.amount).replace(/,/g,'')))||Number(String(x.amount).replace(/,/g,''))<0)){alert('각 요청 항목의 내용과 올바른 금액을 입력해 주세요.');return false;}
   const totals=opsPayTotals();
   for(const currency of ['MMK','KRW']){if(totals[currency]>0){const method=opsPayVal('payMethod_'+currency)||'현금';if((method==='페이'||method==='은행 송금')&&!opsPayVal('payReceiverNumber_'+currency)){alert(currency+' '+(method==='페이'?'페이 수령 번호':'은행 계좌번호')+'를 입력해 주세요.');document.getElementById('payReceiverNumber_'+currency)?.focus();return false;}}}
   return true;
@@ -1413,9 +1425,9 @@ async function opsPayShare(){
   if(!opsPayValidate())return;
   try{
     const blob=await opsPayCanvas();if(!blob)throw new Error('이미지를 만들지 못했습니다.');
-    const file=new File([blob],'GMC_결제요청서.png',{type:'image/png'});
+    const file=new File([blob],'GMC_재정요청서.png',{type:'image/png'});
     if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
-      await navigator.share({files:[file],title:'GMC 결제 요청서',text:'결제 요청서를 공유합니다.'});
+      await navigator.share({files:[file],title:'GMC 재정 요청서',text:'재정 요청서를 공유합니다.'});
     }else{
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
       alert('이 기기는 이미지 직접 공유를 지원하지 않아 PNG를 다운로드했습니다. 카카오톡 대화창에 첨부해 주세요.');
