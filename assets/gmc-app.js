@@ -2090,10 +2090,6 @@ function renderMaterialRegister(){
         <input id="murl" type="url" placeholder="https://drive.google.com/file/d/.../view" autocomplete="url">
         <div class="file-help">Google Drive에서 파일을 공유한 뒤 링크를 복사해 붙여넣으세요.</div>
       </div>
-      <div class="material-form-meta">
-        <div class="material-form-field"><label for="mfilename">파일명</label><input id="mfilename" placeholder="예: 선교자료.pdf"></div>
-        <div class="material-form-field"><label for="mfiletype">파일 형식</label><input id="mfiletype" placeholder="PDF / PPT / DOC / 사진"></div>
-      </div>
       <div class="material-form-submit">
         <button type="button" class="btn" onclick="upload()">링크로 자료 등록</button>
         <div id="uploadmsg" aria-live="polite"></div>
@@ -2162,27 +2158,29 @@ async function upload(){
   const msg=document.getElementById('uploadmsg');
   const btn=document.querySelector('button[onclick="upload()"]');
   const url=String(document.getElementById('murl')?.value||'').trim();
-  const fileName=String(document.getElementById('mfilename')?.value||'').trim();
-  const fileType=String(document.getElementById('mfiletype')?.value||'').trim();
+  const title=document.getElementById('mt').value.trim();
+  if(!title){msg.innerHTML='<div class="notice error">자료 제목을 입력하세요.</div>';return}
   if(!url){msg.innerHTML='<div class="notice error">Google Drive 공유 링크를 입력하세요.</div>';return}
   let parsed;
   try{parsed=new URL(url)}catch(_){msg.innerHTML='<div class="notice error">올바른 링크 주소를 입력하세요.</div>';return}
   if(parsed.protocol!=='https:'||!['drive.google.com','docs.google.com'].includes(parsed.hostname)){
     msg.innerHTML='<div class="notice error">Google Drive 또는 Google Docs 공유 링크만 등록할 수 있습니다.</div>';return;
   }
-  if(!fileName){msg.innerHTML='<div class="notice error">파일명을 입력하세요.</div>';return}
+  const docType=parsed.hostname==='docs.google.com'
+    ? parsed.pathname.match(/^\/(document|spreadsheets|presentation)\/(?:u\/\d+\/)?d\/[^/]+/)?.[1]
+    : '';
+  const fileType={document:'Google Docs',spreadsheets:'Google Sheets',presentation:'Google Slides'}[docType]||'';
   if(btn){btn.disabled=true;btn.textContent='등록 중...'}
   msg.innerHTML='<div class="notice">자료 정보를 저장하고 있습니다...</div>';
   try{
     await A('finalizeUpload',[T,{
-      title:document.getElementById('mt').value,
+      title,
       description:document.getElementById('md').value,
       category:selectedCategories('mc'),
       language:document.getElementById('ml').value,
       author:document.getElementById('ma').value,
       year:document.getElementById('my').value,
-      fileType:fileType||'기타',
-      fileName,
+      fileType,
       driveId:url,
       linkOnly:true
     }],45000);
