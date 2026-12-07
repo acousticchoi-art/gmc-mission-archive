@@ -1621,7 +1621,7 @@ function opsOpenForm(rowNumber){
       (multiline?'<textarea id="opsField'+i+'" rows="3">'+value+'</textarea>':'<input id="opsField'+i+'" type="'+(isDate?'date':'text')+'" value="'+(isDate?E(opsDateIso(raw)):value)+'">')+'</div>';
   }).join('');
   document.getElementById('opsContent').innerHTML=
-    '<div class="ops-form-panel"><div class="ops-section-head"><div><div class="admin-kicker">DATA ENTRY</div><h3>'+(record?'항목 수정':'새 항목 등록')+'</h3><p>'+E(OPS_CURRENT_TAB)+'</p></div><div class="ops-head-actions">'+(OPS_CURRENT_TAB==='회원명단'?'<button class="btn light" onclick="opsRenderHR()">← 인사관리</button>':'')+(OPS_CURRENT_TAB==='사무실 예약'&&record?'<button type="button" class="btn danger" onclick="opsDeleteRecord('+record.rowNumber+')">예약 삭제</button>':'')+'<button class="btn light" onclick="opsRenderTable()">목록으로</button></div></div>'+
+    '<div class="ops-form-panel"><div class="ops-section-head"><div><div class="admin-kicker">DATA ENTRY</div><h3>'+(record?'항목 수정':'새 항목 등록')+'</h3><p>'+E(OPS_CURRENT_TAB)+'</p></div><div class="ops-head-actions">'+(OPS_CURRENT_TAB==='회원명단'?'<button class="btn light" onclick="opsRenderHR()">← 인사관리</button>':'')+(record&&['사무실 예약','행사관리'].includes(OPS_CURRENT_TAB)?'<button type="button" class="btn danger" onclick="opsDeleteRecord('+record.rowNumber+')">'+(OPS_CURRENT_TAB==='행사관리'?'행사 삭제':'예약 삭제')+'</button>':'')+'<button class="btn light" onclick="opsRenderTable()">목록으로</button></div></div>'+
     '<form class="ops-form-grid" onsubmit="event.preventDefault();opsSaveRecord()">'+fields+
     '<div class="ops-form-actions"><button type="button" class="btn light" onclick="opsRenderTable()">취소</button><button type="submit" class="btn">저장</button></div></form></div>';
 }
@@ -1695,36 +1695,46 @@ async function opsSaveRecord(){
   }
   try{
     const tab=OPS_CURRENT_TAB;
+    const eventId=tab==='행사관리'?OPS_RECORDS.find(row=>row.rowNumber===OPS_EDIT_ROW)?.eventId:undefined;
     const result=OPS_EDIT_ROW
-      ? await A('opsUpdateRow',[T,tab,OPS_EDIT_ROW,values])
+      ? await A('opsUpdateRow',[T,tab,OPS_EDIT_ROW,values,eventId])
       : await A('opsCreateRow',[T,tab,values]);
     if(OPS_CURRENT_TAB!==tab)return;
     await opsOpenTab(tab);
-    if(tab==='행사관리'&&result.googleCalendar&&OPS_CURRENT_TAB===tab){
-      const messages={
-        created:'행사를 저장하고 구글 캘린더에 등록했습니다.',
-        not_configured:'행사를 저장했습니다. 구글 캘린더 연결 설정이 필요합니다.',
-        invalid_event:'행사를 저장했습니다. 제목과 날짜를 확인해야 구글 캘린더에도 등록할 수 있습니다.',
-        failed:'행사를 저장했습니다. 구글 캘린더 등록 결과를 확인하지 못했습니다.'
-      };
-      const notice=document.createElement('div');
-      notice.className='notice '+(result.googleCalendar==='created'?'ok':'error');
-      notice.setAttribute('role','status');
-      notice.textContent=messages[result.googleCalendar]||messages.failed;
-      document.getElementById('opsContent')?.prepend(notice);
-    }
+    if(tab==='행사관리'&&OPS_CURRENT_TAB===tab)showCalendarResult(result.googleCalendar);
   }catch(e){
     const old=document.querySelector('.ops-form-panel');
     if(old){const msg=document.createElement('div');msg.className='notice error';msg.textContent=e.message;old.prepend(msg);}
   }
 }
 
+function showCalendarResult(status, deleting=false){
+  if(!status)return;
+  const messages={
+    created:'행사를 저장하고 구글 캘린더에 등록했습니다.',
+    updated:'행사와 구글 캘린더 일정을 수정했습니다.',
+    deleted:'행사와 구글 캘린더 일정을 삭제했습니다.',
+    not_linked:deleting?'행사를 삭제했습니다. 연결된 구글 캘린더 일정은 없었습니다.':'행사를 저장했습니다. 연결된 구글 캘린더 일정이 없습니다.',
+    not_configured:deleting?'행사를 삭제했습니다. 구글 캘린더 연결 설정이 필요합니다.':'행사를 저장했습니다. 구글 캘린더 연결 설정이 필요합니다.',
+    invalid_event:'행사를 저장했습니다. 구글 캘린더에 반영하려면 제목과 날짜를 확인해 주세요.',
+    failed:'행사를 저장했습니다. 구글 캘린더 반영을 확인하지 못했습니다.'
+  };
+  const notice=document.createElement('div');
+  notice.className='notice '+(['created','updated','deleted'].includes(status)?'ok':'error');
+  notice.setAttribute('role','status');
+  notice.textContent=messages[status]||messages.failed;
+  document.getElementById('opsContent')?.prepend(notice);
+}
+
 async function opsDeleteRecord(rowNumber){
   const row=OPS_RECORDS.find(x=>x.rowNumber===rowNumber);
-  if(!row||!confirm('선택한 항목을 삭제할까요?'))return;
+  const tab=OPS_CURRENT_TAB;
+  if(!row||!confirm(tab==='행사관리'?'이 행사와 연결된 구글 캘린더 일정을 삭제할까요?':'선택한 항목을 삭제할까요?'))return;
   try{
-    await A('opsDeleteRow',[T,OPS_CURRENT_TAB,rowNumber]);
-    await opsOpenTab(OPS_CURRENT_TAB);
+    const result=await A('opsDeleteRow',[T,tab,rowNumber,row.eventId]);
+    if(OPS_CURRENT_TAB!==tab)return;
+    await opsOpenTab(tab);
+    if(tab==='행사관리'&&OPS_CURRENT_TAB===tab)showCalendarResult(result.googleCalendar,true);
   }catch(e){alert('삭제하지 못했습니다: '+e.message);}
 }
 

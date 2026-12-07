@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { publishCalendarEvent } from './event-calendar.ts';
+import { syncCalendarEvent } from './event-calendar.ts';
 
 const API_URL = Deno.env.get('SUPABASE_URL') || '';
 const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
@@ -125,7 +125,7 @@ async function opsRows(name: string) {
   const data = await rows(c.table, `select=*&order=${c.key}.asc`);
   return { config: c, data, headers: c.headers, records: data.map((r: any, i: number) => ({ rowNumber: i + 2, values: c.columns.map(k => val(r[k])), key: r[c.key] })) };
 }
-function opsSection(name: string, x: any) { return { name, headers: x.headers, records: x.records.map(({ rowNumber, values }: any) => ({ rowNumber, values })), count: x.records.length, needsHeaders: false }; }
+function opsSection(name: string, x: any) { return { name, headers: x.headers, records: x.records.map(({ rowNumber, values, key }: any) => ({ rowNumber, values, ...(name === '행사관리' ? { eventId: String(key) } : {}) })), count: x.records.length, needsHeaders: false }; }
 function coerce(c: OpsConfig, column: string, value: any) {
   if (column === 'reservation_type' || column === 'usage_mode') { const v=safe(value); const allowed=column==='reservation_type'?['meeting','lodging']:['single','range','multiple']; if(!v)return null; if(!allowed.includes(v))throw new Error('예약 유형 또는 사용 방식이 올바르지 않습니다.'); return v; }
   if (['member_count','unit_count','expected_attendees'].includes(column)) return value === '' ? null : Number(value);
@@ -347,12 +347,32 @@ async function api(action: string, args: any[], context: { clientIp?: string } =
       const rows = await insert(c.table,payload);
       if (c.table === 'gmc_events') {
         const saved = rows?.[0];
-        return { ok: true, googleCalendar: saved?.id != null ? await publishCalendarEvent(saved) : 'failed' };
+        return { ok: true, googleCalendar: saved?.id != null ? await syncCalendarEvent('created', saved) : 'failed' };
       }
       return { ok: true };
     }
-    case 'opsUpdateRow': { await admin(args[0]); const name=safe(args[1]),x=await opsRows(name),rec=x.records[Number(args[2])-2]; if(!rec)throw new Error('수정할 행을 찾지 못했습니다.'); const values=Array.isArray(args[3])?args[3]:[],payload:any={}; x.config.columns.forEach((k,i)=>{if(i<values.length||!['reservation_type','usage_mode','event_time'].includes(k))payload[k]=coerce(x.config,k,values[i]??'');}); await update(x.config.table,`${x.config.key}=eq.${encodeURIComponent(rec.key)}`,payload); return {ok:true}; }
-    case 'opsDeleteRow': { await admin(args[0]); const name=safe(args[1]),x=await opsRows(name),rec=x.records[Number(args[2])-2]; if(!rec)throw new Error('삭제할 행을 찾지 못했습니다.'); if(name==='회원명단'){const family=await rows('gmc_families',`member_name=eq.${encodeURIComponent(rec.values[3])}&select=family_id`);if(family.length){const ids=family.map((f:any)=>f.family_id);const mv=await rows('gmc_unit_movements','select=family_id');if(mv.some((m:any)=>ids.includes(m.family_id)))throw new Error('이 회원의 가족 이력이 연결되어 있어 삭제할 수 없습니다.');}} await remove(x.config.table,`${x.config.key}=eq.${encodeURIComponent(rec.key)}`); return {ok:true}; }
+    case 'opsUpdateRow': {
+      await admin(args[0]);
+      const name = safe(args[1]), x = await opsRows(name);
+      const rec = name === '행사관리' && args[4] != null
+        ? x.records.find((row: any) => String(row.key) === args[4])
+        : x.records[Number(args[2]) - 2];
+      if (!rec) throw new Error('수정할 행을 찾지 못했습니다.');
+      const values = Array.isArray(args[3]) ? args[3] : [], payload: Record<string, unknown> = {};
+      x.config.columns.forEach((k,i)=>{
+        if (i < values.length || !['reservation_type','usage_mode','event_time'].includes(k)) payload[k] = coerce(x.config,k,values[i]??'');
+      });
+      const saved = await update(x.config.table,`${x.config.key}=eq.${encodeURIComponent(rec.key)}`,payload);
+      if (name === '행사관리') {
+        if (!saved?.[0]) throw new Error('수정할 행을 찾지 못했습니다.');
+        return { ok: true, googleCalendar: await syncCalendarEvent('updated', saved[0]) };
+      }
+      return { ok: true };
+    }
+    case 'opsDeleteRow': { await admin(args[0]); const name=safe(args[1]),x=await opsRows(name),rec=name==='행사관리'&&args[3]!=null?x.records.find((row:any)=>String(row.key)===args[3]):x.records[Number(args[2])-2]; if(!rec)throw new Error('삭제할 행을 찾지 못했습니다.'); if(name==='회원명단'){const family=await rows('gmc_families',`member_name=eq.${encodeURIComponent(rec.values[3])}&select=family_id`);if(family.length){const ids=family.map((f:any)=>f.family_id);const mv=await rows('gmc_unit_movements','select=family_id');if(mv.some((m:any)=>ids.includes(m.family_id)))throw new Error('이 회원의 가족 이력이 연결되어 있어 삭제할 수 없습니다.');}} 
+      const googleCalendar = name === '행사관리' ? await syncCalendarEvent('deleted', { id: rec.key }) : undefined;
+      if (googleCalendar === 'failed') throw new Error('구글 캘린더에서 삭제를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      await remove(x.config.table,`${x.config.key}=eq.${encodeURIComponent(rec.key)}`); return {ok:true, googleCalendar}; }
     case 'hrGetFamilies': { await admin(args[0]); return {ok:true,records:await familyRecords()}; }
     case 'hrSaveFamilies': { await admin(args[0]); await saveFamilies(Array.isArray(args[1])?args[1]:[]); return {ok:true,count:(args[1]||[]).length}; }
     case 'hrAutoBuildFamilies': { await admin(args[0]); return {ok:true,...await autoFamilies()}; }

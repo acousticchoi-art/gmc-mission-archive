@@ -46,11 +46,14 @@ function base64url(bytes: Uint8Array) {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export async function publishCalendarEvent(row: Record<string, unknown>) {
+export async function syncCalendarEvent(
+  action: 'created' | 'updated' | 'deleted',
+  row: Record<string, unknown>,
+) {
   const credentials = Deno.env.get('GMC_GOOGLE_CALENDAR_SERVICE_ACCOUNT');
   if (!credentials) return 'not_configured';
-  const event = calendarEvent(row);
-  if (!event) return 'invalid_event';
+  const event = action === 'deleted' ? null : calendarEvent(row);
+  if (action !== 'deleted' && !event) return 'invalid_event';
   try {
     const { client_email, private_key } = JSON.parse(credentials);
     const pem = private_key.replace(/-----[^-]+-----|\s/g, '');
@@ -77,13 +80,18 @@ export async function publishCalendarEvent(row: Record<string, unknown>) {
       return 'failed';
     }
     const { access_token } = await token.json();
-    const response = await fetch('https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calendarId) + '/events', {
-      method: 'POST', signal: AbortSignal.timeout(6500),
+    const eventsUrl = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calendarId) + '/events';
+    const url = action === 'created' ? eventsUrl : eventsUrl + '/gmc' + String(row.id);
+    const method = { created: 'POST', updated: 'PATCH', deleted: 'DELETE' }[action];
+    const payload = event ? { description: '', ...event } : null;
+    const response = await fetch(url + '?sendUpdates=none', {
+      method, signal: AbortSignal.timeout(6500),
       headers: { Authorization: 'Bearer ' + access_token, 'Content-Type': 'application/json' },
-      body: JSON.stringify(event),
+      body: payload ? JSON.stringify(payload) : undefined,
     });
-    if (response.ok || response.status === 409) return 'created';
-    console.warn('Google Calendar event creation failed', response.status);
+    if (response.ok || (action === 'created' && response.status === 409)) return action;
+    if (action !== 'created' && [404, 410].includes(response.status)) return 'not_linked';
+    console.warn('Google Calendar event sync failed', action, response.status);
   } catch {
     console.warn('Google Calendar event request did not complete');
   }
