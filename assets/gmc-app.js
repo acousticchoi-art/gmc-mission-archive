@@ -1694,9 +1694,25 @@ async function opsSaveRecord(){
     return;
   }
   try{
-    if(OPS_EDIT_ROW)await A('opsUpdateRow',[T,OPS_CURRENT_TAB,OPS_EDIT_ROW,values]);
-    else await A('opsCreateRow',[T,OPS_CURRENT_TAB,values]);
-    await opsOpenTab(OPS_CURRENT_TAB);
+    const tab=OPS_CURRENT_TAB;
+    const result=OPS_EDIT_ROW
+      ? await A('opsUpdateRow',[T,tab,OPS_EDIT_ROW,values])
+      : await A('opsCreateRow',[T,tab,values]);
+    if(OPS_CURRENT_TAB!==tab)return;
+    await opsOpenTab(tab);
+    if(tab==='행사관리'&&result.googleCalendar&&OPS_CURRENT_TAB===tab){
+      const messages={
+        created:'행사를 저장하고 구글 캘린더에 등록했습니다.',
+        not_configured:'행사를 저장했습니다. 구글 캘린더 연결 설정이 필요합니다.',
+        invalid_event:'행사를 저장했습니다. 제목과 날짜를 확인해야 구글 캘린더에도 등록할 수 있습니다.',
+        failed:'행사를 저장했습니다. 구글 캘린더 등록 결과를 확인하지 못했습니다.'
+      };
+      const notice=document.createElement('div');
+      notice.className='notice '+(result.googleCalendar==='created'?'ok':'error');
+      notice.setAttribute('role','status');
+      notice.textContent=messages[result.googleCalendar]||messages.failed;
+      document.getElementById('opsContent')?.prepend(notice);
+    }
   }catch(e){
     const old=document.querySelector('.ops-form-panel');
     if(old){const msg=document.createElement('div');msg.className='notice error';msg.textContent=e.message;old.prepend(msg);}

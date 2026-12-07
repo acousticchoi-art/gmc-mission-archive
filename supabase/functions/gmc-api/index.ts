@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { publishCalendarEvent } from './event-calendar.ts';
 
 const API_URL = Deno.env.get('SUPABASE_URL') || '';
 const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
@@ -331,7 +332,25 @@ async function api(action: string, args: any[], context: { clientIp?: string } =
     case 'opsDashboardData': { await admin(args[0]); const sections = []; for (const name of OPS_NAMES) sections.push(opsSection(name, await opsRows(name))); return { ok: true, sections }; }
     case 'opsListRows': { await admin(args[0]); const name = safe(args[1]), x = await opsRows(name); return { ok: true, ...opsSection(name,x), matrix: [x.headers,...x.records.map((r:any)=>r.values)], readOnly:false }; }
     case 'opsSetHeaders': { await admin(args[0]); throw new Error('Supabase에서는 열 구조가 고정되어 있습니다.'); }
-    case 'opsCreateRow': { await admin(args[0]); const name = safe(args[1]), x = await opsRows(name), c = x.config, values = Array.isArray(args[2]) ? args[2] : []; const payload: any = { source_data: {} }; if (SOURCE_ROW_KEY_TABLES.has(c.table)) payload.source_row_key = `supabase:${name}:${crypto.randomUUID()}`; c.columns.forEach((k,i)=>{if(i<values.length||!['reservation_type','usage_mode','event_time'].includes(k))payload[k]=coerce(c,k,values[i]??'');}); if (c.key === 'management_number' && !payload.management_number) payload.management_number = `INV-${Date.now()}`; if (c.key === 'branch' && !payload.branch) throw new Error('지부명을 입력하세요.'); if (c.key === 'id' && ['gmc_payment_requests'].includes(c.table) && !payload.id) payload.id = `P${Date.now()}`; await insert(c.table,payload); return { ok:true }; }
+    case 'opsCreateRow': {
+      await admin(args[0]);
+      const name = safe(args[1]), x = await opsRows(name), c = x.config;
+      const values = Array.isArray(args[2]) ? args[2] : [];
+      const payload: Record<string, unknown> = { source_data: {} };
+      if (SOURCE_ROW_KEY_TABLES.has(c.table)) payload.source_row_key = `supabase:${name}:${crypto.randomUUID()}`;
+      c.columns.forEach((k,i)=>{
+        if(i<values.length||!['reservation_type','usage_mode','event_time'].includes(k)) payload[k]=coerce(c,k,values[i]??'');
+      });
+      if (c.key === 'management_number' && !payload.management_number) payload.management_number = `INV-${Date.now()}`;
+      if (c.key === 'branch' && !payload.branch) throw new Error('지부명을 입력하세요.');
+      if (c.key === 'id' && c.table === 'gmc_payment_requests' && !payload.id) payload.id = `P${Date.now()}`;
+      const rows = await insert(c.table,payload);
+      if (c.table === 'gmc_events') {
+        const saved = rows?.[0];
+        return { ok: true, googleCalendar: saved?.id != null ? await publishCalendarEvent(saved) : 'failed' };
+      }
+      return { ok: true };
+    }
     case 'opsUpdateRow': { await admin(args[0]); const name=safe(args[1]),x=await opsRows(name),rec=x.records[Number(args[2])-2]; if(!rec)throw new Error('수정할 행을 찾지 못했습니다.'); const values=Array.isArray(args[3])?args[3]:[],payload:any={}; x.config.columns.forEach((k,i)=>{if(i<values.length||!['reservation_type','usage_mode','event_time'].includes(k))payload[k]=coerce(x.config,k,values[i]??'');}); await update(x.config.table,`${x.config.key}=eq.${encodeURIComponent(rec.key)}`,payload); return {ok:true}; }
     case 'opsDeleteRow': { await admin(args[0]); const name=safe(args[1]),x=await opsRows(name),rec=x.records[Number(args[2])-2]; if(!rec)throw new Error('삭제할 행을 찾지 못했습니다.'); if(name==='회원명단'){const family=await rows('gmc_families',`member_name=eq.${encodeURIComponent(rec.values[3])}&select=family_id`);if(family.length){const ids=family.map((f:any)=>f.family_id);const mv=await rows('gmc_unit_movements','select=family_id');if(mv.some((m:any)=>ids.includes(m.family_id)))throw new Error('이 회원의 가족 이력이 연결되어 있어 삭제할 수 없습니다.');}} await remove(x.config.table,`${x.config.key}=eq.${encodeURIComponent(rec.key)}`); return {ok:true}; }
     case 'hrGetFamilies': { await admin(args[0]); return {ok:true,records:await familyRecords()}; }
