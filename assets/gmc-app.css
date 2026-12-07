@@ -1706,7 +1706,19 @@ html body #app>.container.ops-page{font-family:inherit;color:#263b4d}
  #opsContent .ops-day-events{gap:3px}
  #opsContent .ops-event-chip{min-height:0;padding:4px 3px;font-size:10px;line-height:1.3;border-radius:4px;text-align:left}
  #opsContent .ops-event-chip span{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal!important;overflow:hidden;text-overflow:clip;overflow-wrap:anywhere;font-size:10px;line-height:1.3}
- #opsContent .ops-event-legend{gap:7px;flex-wrap:wrap;margin-top:10px}
+ #opsContent .ops-event-list{margin-top:16px;border:1px solid #dce5eb;border-radius:10px;background:#fff;overflow:hidden}
+.ops-event-list h4,.ops-event-list p{margin:0;padding:12px 14px}
+.ops-event-list-item{display:grid;grid-template-columns:minmax(100px,max-content) minmax(0,1fr);gap:12px;align-items:start;width:100%;padding:11px 14px;border:0;border-top:1px solid #e9eff3;background:#fff;color:#24445d;text-align:left;cursor:pointer}
+.ops-event-list-item:hover,.ops-event-list-item:focus-visible{background:#edf4f9}
+.ops-event-list-item>span:first-child,.ops-event-list-item small{color:#526a7d;font-size:12px}
+.ops-event-list-item strong,.ops-event-list-item small{display:block;overflow-wrap:anywhere}
+.ops-event-list-item small{margin-top:3px}
+@media(max-width:600px){
+ #opsEventResults{display:flex;flex-direction:column;gap:12px}
+ .ops-event-list{order:-1;margin-top:0}
+ .ops-event-list-item{grid-template-columns:minmax(0,1fr);gap:3px}
+}
+.ops-event-legend{gap:7px;flex-wrap:wrap;margin-top:10px}
  #opsContent .ops-event-legend span{font-size:12px}
  #opsContent .ops-year-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
  #opsContent .ops-year-month{min-height:116px;padding:11px}

@@ -1056,39 +1056,61 @@ async function opsOpenTab(name){
 let OPS_EVENT_YEAR=new Date().getFullYear(),OPS_EVENT_MONTH=new Date().getMonth(),OPS_EVENT_VIEW='month';
 function opsEventDateRange(value){
  const raw=String(value||'').trim();if(!raw)return null;
- const norm=raw.replace(/[年月]/g,'-').replace(/일/g,'').replace(/[.]/g,'-').replace(/\s+/g,' ').trim();
+ const norm=raw.replace(/[年月년월./]/g,'-').replace(/[日일]/g,'').replace(/\s+/g,' ').trim();
  const matches=[...norm.matchAll(/(20\d{2})\s*-\s*(\d{1,2})\s*-\s*(\d{1,2})/g)];
  if(matches.length){const a=matches[0],start=new Date(+a[1],+a[2]-1,+a[3]);let end=new Date(start);if(matches[1]){const b=matches[1];end=new Date(+b[1],+b[2]-1,+b[3]);}else{const tail=norm.slice(a.index+a[0].length);const day=tail.match(/(?:~|-|부터)\s*(\d{1,2})/);if(day)end=new Date(start.getFullYear(),start.getMonth(),+day[1]);}return isNaN(start)?null:{start,end};}
  const d=new Date(raw);return isNaN(d)?null:{start:d,end:d};
 }
+const OPS_EVENT_DATE_HEADER=/^(?:행사일(?:자)?|모임일(?:자)?|일자|시작일)$|날짜|일정일/;
 function opsEventData(){
  const ix=re=>OPS_HEADERS.findIndex(h=>re.test(String(h)));
- const di=ix(/행사일|날짜|일정일/),ni=ix(/모임\\s*제목|모임명|행사명|행사|일정명|제목/),ti=ix(/시간|시각/),li=ix(/장소/),oi=ix(/담당|주관/),si=ix(/상태/);
- return OPS_RECORDS.map(row=>{const range=opsEventDateRange(row.values[di]);return range?{row,range,name:String(row.values[ni]||''),time:String(row.values[ti]||''),place:String(row.values[li]||''),owner:String(row.values[oi]||''),status:String(row.values[si]||'')}:null;}).filter(Boolean);
+ const di=ix(OPS_EVENT_DATE_HEADER),ni=ix(/^(?:행사|모임|일정)?\s*(?:명|제목)$/),legacyName=ix(/^행사$/),ti=ix(/시간|시각/),li=ix(/장소/),oi=ix(/담당|주관/),si=ix(/상태/);
+ return OPS_RECORDS.flatMap(row=>{
+  const field=i=>String(row.values[i]??'').trim();
+  const range=opsEventDateRange(field(di));
+  return range?[{row,range,name:field(ni)||field(legacyName)||'제목 없는 행사',time:field(ti),place:field(li),owner:field(oi),status:field(si)}]:[];
+ }).sort((a,b)=>a.range.start-b.range.start);
 }
 function opsEventSetView(v){OPS_EVENT_VIEW=v;opsRenderEventCalendar();}
 function opsEventShift(n){if(OPS_EVENT_VIEW==='month'){const d=new Date(OPS_EVENT_YEAR,OPS_EVENT_MONTH+n,1);OPS_EVENT_YEAR=d.getFullYear();OPS_EVENT_MONTH=d.getMonth();}else OPS_EVENT_YEAR+=n;opsRenderEventCalendar();}
 function opsEventGoToday(){const d=new Date();OPS_EVENT_YEAR=d.getFullYear();OPS_EVENT_MONTH=d.getMonth();opsRenderEventCalendar();}
 function opsEventOpen(row){opsOpenForm(row);}
 function opsEventStatusClass(s){return /완료/.test(s)?'done':/취소/.test(s)?'cancel':/진행/.test(s)?'progress':'planned';}
-function opsRenderEventCalendar(){
+function opsRenderEventCalendar(updateResults=false){
  const content=document.getElementById('opsContent');if(!content)return;
  const currentSearch=document.getElementById('opsEventSearch')?.value||'';
  const events=opsEventData(),months=['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
  const title=OPS_EVENT_VIEW==='year'?OPS_EVENT_YEAR+'년':OPS_EVENT_YEAR+'년 '+(OPS_EVENT_MONTH+1)+'월';
  const nav='<div class="ops-event-toolbar"><div class="ops-event-nav"><button class="btn light" onclick="opsEventShift(-1)">‹</button><strong>'+title+'</strong><button class="btn light" onclick="opsEventShift(1)">›</button><button class="btn light" onclick="opsEventGoToday()">오늘</button></div><div class="ops-event-actions"><div class="ops-event-views"><button class="btn '+(OPS_EVENT_VIEW==='year'?'':'light')+'" onclick="opsEventSetView(\'year\')">연간</button><button class="btn '+(OPS_EVENT_VIEW==='month'?'':'light')+'" onclick="opsEventSetView(\'month\')">월간</button></div><button class="btn light" onclick="opsOpenTab(\'행사관리\')">새로고침</button><button class="btn" onclick="opsOpenForm()">＋ 행사 등록</button></div></div>';
- const search='<div class="ops-table-tools"><input id="opsEventSearch" type="search" value="'+E(currentSearch)+'" placeholder="행사명·장소·담당 검색" oninput="opsRenderEventCalendar()"><span>'+events.length+'개 일정</span></div>';
- const filtered=events.filter(e=>{const q=(document.getElementById('opsEventSearch')?.value||'').trim().toLowerCase();return !q||[e.time,e.name,e.place,e.owner,e.status].join(' ').toLowerCase().includes(q);});
- const eventChip=e=>{const label=[e.time,e.name].filter(Boolean).join(' · ')||e.place||'행사';return '<button class="ops-event-chip '+opsEventStatusClass(e.status)+'" onclick="opsEventOpen('+e.row.rowNumber+')" title="'+E([e.time,e.name,e.place,e.owner,e.status].filter(Boolean).join(' · '))+'"><span>'+E(label)+'</span></button>';};
+ const search='<div class="ops-table-tools"><input id="opsEventSearch" type="search" value="'+E(currentSearch)+'" aria-label="행사 검색" placeholder="행사명·장소·담당 검색" oninput="opsRenderEventCalendar(true)"><span id="opsEventCount"></span></div>';
+ const query=currentSearch.trim().toLowerCase();
+ const filtered=events.filter(e=>[e.name,e.time,e.place,e.owner,e.status].join(' ').toLowerCase().includes(query));
+ const monthEvents=month=>filtered.filter(e=>e.range.start<new Date(OPS_EVENT_YEAR,month+1,1)&&e.range.end>=new Date(OPS_EVENT_YEAR,month,1));
+ const visibleEvents=OPS_EVENT_VIEW==='month'?monthEvents(OPS_EVENT_MONTH):filtered.filter(e=>e.range.start.getFullYear()<=OPS_EVENT_YEAR&&e.range.end.getFullYear()>=OPS_EVENT_YEAR);
+ const eventChip=e=>'<button class="ops-event-chip '+opsEventStatusClass(e.status)+'" onclick="opsEventOpen('+e.row.rowNumber+')" title="'+E([e.name,e.time,e.place,e.owner,e.status].filter(Boolean).join(' · '))+'"><span>'+E(e.name)+'</span></button>';
  let body='';
  if(OPS_EVENT_VIEW==='year'){
-  body='<div class="ops-year-grid">'+months.map((m,mi)=>{const monthEvents=filtered.filter(e=>e.range.start.getFullYear()===OPS_EVENT_YEAR&&e.range.start.getMonth()===mi);return '<button class="ops-year-month" onclick="OPS_EVENT_MONTH='+mi+';opsEventSetView(\'month\')"><strong>'+m+'</strong><span>'+monthEvents.length+'개 행사</span><div>'+monthEvents.slice(0,3).map(e=>'<small>'+E(e.range.start.getDate())+'일 · '+E(e.name)+'</small>').join('')+(monthEvents.length>3?'<small>외 '+(monthEvents.length-3)+'건</small>':'')+'</div></button>';}).join('')+'</div>';
+  body='<div class="ops-year-grid">'+months.map((m,mi)=>{const items=monthEvents(mi);return '<button class="ops-year-month" onclick="OPS_EVENT_MONTH='+mi+';opsEventSetView(\'month\')"><strong>'+m+'</strong><span>'+items.length+'개 행사</span><div>'+items.slice(0,3).map(e=>'<small title="'+E(e.name)+'">'+(e.range.start.getMonth()===mi&&e.range.start.getFullYear()===OPS_EVENT_YEAR?e.range.start.getDate()+'일 · ':'')+E(e.name)+'</small>').join('')+(items.length>3?'<small>외 '+(items.length-3)+'건</small>':'')+'</div></button>';}).join('')+'</div>';
  }else{
   const first=new Date(OPS_EVENT_YEAR,OPS_EVENT_MONTH,1),offset=first.getDay(),start=new Date(OPS_EVENT_YEAR,OPS_EVENT_MONTH,1-offset),days= new Date(OPS_EVENT_YEAR,OPS_EVENT_MONTH+1,0).getDate(),total=Math.ceil((offset+days)/7)*7;
   const weekday=['일','월','화','수','목','금','토'];
   body='<div class="ops-month-calendar"><div class="ops-weekdays">'+weekday.map(x=>'<span>'+x+'</span>').join('')+'</div><div class="ops-calendar-days">'+Array.from({length:total},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);const key=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate(),dayEvents=filtered.filter(e=>{const a=new Date(e.range.start.getFullYear(),e.range.start.getMonth(),e.range.start.getDate()),b=new Date(e.range.end.getFullYear(),e.range.end.getMonth(),e.range.end.getDate());return d>=a&&d<=b;});return '<div class="ops-calendar-day '+(d.getMonth()!==OPS_EVENT_MONTH?'outside':'')+(d.toDateString()===new Date().toDateString()?' today':'')+'"><span class="ops-day-number">'+d.getDate()+'</span><div class="ops-day-events">'+dayEvents.map(eventChip).join('')+'</div></div>';}).join('')+'</div></div>';
  }
- content.innerHTML='<div class="ops-section-head"><div><h3>행사관리</h3><p>구글 캘린더 연동 일정과 직접 등록한 행사를 확인합니다.</p></div><div class="ops-head-actions"></div></div>'+nav+search+body+'<div class="ops-event-legend"><span class="planned">예정</span><span class="progress">진행</span><span class="done">완료</span><span class="cancel">취소</span><small>일정을 선택하면 상세 내용을 수정할 수 있습니다.</small></div>';
+ if(OPS_EVENT_VIEW==='month'){
+  const shortDate=d=>(d.getMonth()+1)+'월 '+d.getDate()+'일';
+  const items=visibleEvents.map(e=>{
+   const {start,end}=e.range;
+   const date=start.toDateString()===end.toDateString()?shortDate(start):shortDate(start)+' ~ '+shortDate(end);
+   const details=[e.time,e.place,e.owner,e.status].filter(Boolean).join(' · ');
+   return '<button type="button" class="ops-event-list-item" onclick="opsEventOpen('+e.row.rowNumber+')"><span>'+E(date)+'</span><span><strong>'+E(e.name)+'</strong>'+(details?'<small>'+E(details)+'</small>':'')+'</span></button>';
+  }).join('');
+  body+='<section class="ops-event-list"><h4>이달의 행사</h4>'+(items||'<p>'+(query?'검색 결과가 없습니다.':'등록된 행사가 없습니다.')+'</p>')+'</section>';
+ }
+ if(!updateResults){
+  content.innerHTML='<div class="ops-section-head"><h3>행사관리</h3></div>'+nav+search+'<div id="opsEventResults"></div><div class="ops-event-legend"><span class="planned">예정</span><span class="progress">진행</span><span class="done">완료</span><span class="cancel">취소</span></div>';
+ }
+ document.getElementById('opsEventResults').innerHTML=body;
+ document.getElementById('opsEventCount').textContent=visibleEvents.length+'개 행사';
 }
 
 
@@ -1590,7 +1612,7 @@ function opsOpenForm(rowNumber){
     const label=E(h),raw=String(values[i]||''),value=E(raw);
     const multiline=/내용|비고|메모|설명|주소|안건|결과|과정|목표|역할|담당업무|기록/i.test(h);
     const isDate=/(날짜|일자|일정일|예약일|사용일|이용일|시작일|종료일|반납일|생년월일|출생일)/i.test(h);
-    const isEventRange=OPS_CURRENT_TAB==='행사관리'&&/(행사일|날짜|일정일)/i.test(h);
+    const isEventRange=OPS_CURRENT_TAB==='행사관리'&&OPS_EVENT_DATE_HEADER.test(h);
     if(isEventRange){
       const range=opsEventDateRange(raw),start=opsDateIso(range?.start||raw),end=opsDateIso(range?.end||range?.start||raw);
       return '<div class="ops-field full"><label for="opsField'+i+'_start">'+label+'</label><div class="ops-date-range"><input id="opsField'+i+'_start" type="date" value="'+E(start)+'" aria-label="시작 날짜"><span>부터</span><input id="opsField'+i+'_end" type="date" value="'+E(end)+'" aria-label="종료 날짜"></div><input id="opsField'+i+'" type="hidden" value="'+value+'"></div>';
