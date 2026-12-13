@@ -1212,9 +1212,9 @@ html body #app > .container.ops-page .ops-table-wrap{
 .hr-member-detail-modal h4{margin:14px 0 10px;color:#203e57;font-size:14px}
 .hr-edit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .hr-edit-field{display:flex;flex-direction:column;gap:6px;color:#65798a;font-size:12px}
-.hr-edit-field input,.hr-edit-field textarea{width:100%;box-sizing:border-box;border:1px solid #d8e1e8;border-radius:8px;padding:10px 11px;font:inherit;color:#243b50;background:#fff}
+.hr-edit-field input,.hr-edit-field select,.hr-edit-field textarea{width:100%;box-sizing:border-box;border:1px solid #d8e1e8;border-radius:8px;padding:10px 11px;font:inherit;font-size:16px;color:#243b50;background:#fff}
 .hr-edit-field textarea{resize:vertical;min-height:58px}
-.hr-edit-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px;padding-top:10px}
+.hr-edit-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding-top:10px}
 @media(max-width:600px){.hr-edit-grid{grid-template-columns:1fr}.hr-edit-actions{grid-column:1}}
 
 

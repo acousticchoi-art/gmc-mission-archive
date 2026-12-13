@@ -695,6 +695,29 @@ async function opsRenderOverview(){
 }
 
 let HR_STATE={people:[],mk:[],mkHeaders:[],families:[],mode:'전체',branch:'전체',query:'',selected:null,sort:'name-asc'};
+const MEMBER_BRANCHES=['1지부','2지부','3지부','4지부','5지부','수습회원','기타회원'];
+function memberBranchOptions(value=''){
+ const current=String(value??'');
+ const branches=[...MEMBER_BRANCHES];
+ if(current&&!branches.includes(current))branches.push(current);
+ return '<option value="">지부 선택</option>'+branches.map(branch=>
+  '<option value="'+E(branch)+'"'+(branch===current?' selected':'')+'>'+E(branch)+'</option>'
+ ).join('');
+}
+function hrMemberFields(headers,prefix,values=[]){
+ const branchIndex=hrBranchIndex(headers);
+ return headers.map((header,index)=>{
+  if(/No\.?|유닛/i.test(header))return '';
+  const id=prefix+index;
+  const value=values[index]??'';
+  const multi=/내용|비고|메모|설명|주소|업무|사역/.test(header)&&!/시작일|파송일/.test(header);
+  let control;
+  if(index===branchIndex)control='<select id="'+id+'">'+memberBranchOptions(value)+'</select>';
+  else if(multi)control='<textarea id="'+id+'" rows="2">'+E(value)+'</textarea>';
+  else control='<input id="'+id+'" type="'+(/전화|연락처/.test(header)?'tel':'text')+'" value="'+E(value)+'"'+(/성명|^이름$/.test(header)?' required':'')+'>';
+  return '<label class="hr-edit-field"><span>'+E(index===branchIndex?'소속 지부':header)+'</span>'+control+'</label>';
+ }).join('');
+}
 function hrNorm(v){return String(v||'').toLowerCase().replace(/[\\s·ㆍ,，、/]+/g,'').trim();}
 function hrFamilyGroups(){
  const map=new Map();
@@ -715,7 +738,7 @@ function hrOpenPerson(name){
  const movementHtml='<section class="hr-movement-box"><h4>안식년 이력 <button class="btn light" onclick="hrMovementForm(\''+E(unitId)+'\',\'안식년\')">＋ 등록</button></h4><div id="hrMovement-sabbatical">불러오는 중...</div><h4>임시귀국 이력 <button class="btn light" onclick="hrMovementForm(\''+E(unitId)+'\',\'임시귀국\')">＋ 등록</button></h4><div id="hrMovement-return">불러오는 중...</div><div id="hrMovementForm"></div></section>';
  let modal=document.getElementById('hrPersonModal');
  if(!modal){modal=document.createElement('div');modal.id='hrPersonModal';modal.className='hr-modal';modal.onclick=e=>{if(e.target===modal)hrClosePerson();};document.body.appendChild(modal);}
- const editFields=p.headers.map((h,i)=>{if(/No\.?|유닛/i.test(h))return '';const value=E(p.v[i]||''),multi=/내용|비고|메모|설명|주소|업무|사역/i.test(h);return '<label class="hr-edit-field"><span>'+E(h)+'</span>'+(multi?'<textarea id="hrEditField'+i+'" rows="2">'+value+'</textarea>':'<input id="hrEditField'+i+'" type="text" value="'+value+'">')+'</label>';}).join('');
+ const editFields=hrMemberFields(p.headers,'hrEditField',p.v);
  modal.innerHTML='<div class="hr-modal-card hr-member-detail-modal" role="dialog" aria-modal="true" aria-label="회원 상세 정보"><div class="hr-detail-head"><div><small>MEMBER PROFILE</small><h3>'+E(p.name)+'</h3><p>'+E(p.branch)+'</p></div><button class="btn light ops-small-btn" onclick="hrClosePerson()">닫기 ✕</button></div><section id="hrReadPanel"><div class="hr-detail-section-head"><h4>회원 정보</h4><button class="hr-edit-link" id="hrEditToggle" onclick="hrToggleEdit()"><span>✎</span> 정보 수정</button></div><div class="hr-detail-grid">'+fieldsHtml+'</div><div class="hr-family"><h4>가족 구성원</h4>'+(familyHtml||'<p class="hr-empty">등록된 가족 구성원 정보가 없습니다.</p>')+'</div>'+movementHtml+'</section><section id="hrEditPanel" hidden><h4>회원 정보 수정</h4><form class="hr-edit-grid" onsubmit="event.preventDefault();hrSavePerson('+p.rowNumber+')">'+editFields+'<div class="hr-edit-actions"><button type="button" class="btn danger" onclick="hrDeletePerson('+p.rowNumber+')">회원 삭제</button><button type="button" class="btn light" onclick="hrToggleEdit(false)">취소</button><button type="submit" class="btn">변경사항 저장</button></div></form></section></div>';
  modal.dataset.unitId=unitId;modal.classList.add('show');document.body.style.overflow='hidden';hrLoadMovements(unitId);
 }
@@ -745,18 +768,50 @@ async function hrMovementDelete(unitId,id){if(!confirm('이 이력을 삭제할�
 
 function hrToggleEdit(show){
  const read=document.getElementById('hrReadPanel'),edit=document.getElementById('hrEditPanel'),btn=document.getElementById('hrEditToggle');
- if(!read||!edit)return;const active=show===undefined?edit.hidden:show;read.hidden=active;edit.hidden=!active;if(btn)btn.hidden=active;
+ if(!read||!edit)return;
+ const active=show===undefined?edit.hidden:show;
+ if(!active){
+  edit.querySelector('form').reset();
+  edit.querySelector('.notice.error')?.remove();
+ }
+ read.hidden=active;
+ edit.hidden=!active;
+ if(active)edit.querySelector('input, select, textarea')?.focus();
+ else btn?.focus();
 }
 async function hrSavePerson(rowNumber){
  const p=HR_STATE.people.find(x=>x.rowNumber===rowNumber);if(!p)return;
+ const edit=document.getElementById('hrEditPanel'),form=edit?.querySelector('form');
+ if(!form||form.getAttribute('aria-busy')==='true')return;
+ edit.querySelector('.notice.error')?.remove();
  const values=p.headers.map((h,i)=>/No\.?|유닛/i.test(h)?(p.v[i]||''):(document.getElementById('hrEditField'+i)?.value??p.v[i]??''));
+ const buttons=form.querySelectorAll('button');
+ const submit=form.querySelector('[type=submit]');
+ form.setAttribute('aria-busy','true');
+ buttons.forEach(button=>button.disabled=true);
+ submit.textContent='저장 중…';
  try{
   await A('opsUpdateRow',[T,'회원명단',rowNumber,values]);
-  await opsRenderHR();
-  hrClosePerson();
- }catch(e){const edit=document.getElementById('hrEditPanel');if(edit){const msg=document.createElement('div');msg.className='notice error';msg.textContent='저장하지 못했습니다: '+e.message;edit.prepend(msg);}}
+  if(edit.isConnected)hrClosePerson(true);
+  if(OPS_CURRENT_TAB==='인사관리'&&document.getElementById('hrList'))await opsRenderHR();
+ }catch(e){
+  const msg=document.createElement('div');
+  msg.className='notice error';
+  msg.setAttribute('role','alert');
+  msg.textContent='저장하지 못했습니다: '+e.message;
+  edit.prepend(msg);
+ }finally{
+  form.removeAttribute('aria-busy');
+  buttons.forEach(button=>button.disabled=false);
+  submit.textContent='변경사항 저장';
+ }
 }
-function hrClosePerson(){const m=document.getElementById('hrPersonModal');if(m)m.classList.remove('show');document.body.style.overflow='';}
+function hrClosePerson(afterSave=false){
+ const modal=document.getElementById('hrPersonModal');
+ if(!afterSave&&modal?.querySelector('#hrEditPanel form[aria-busy="true"]'))return;
+ modal?.classList.remove('show');
+ document.body.style.overflow='';
+}
 function hrSetMode(mode){HR_STATE.mode=mode;HR_STATE.selected=null;hrRenderList();}
 function hrSetBranch(branch){HR_STATE.branch=branch;HR_STATE.selected=null;hrRenderList();}
 function hrSetRole(role){HR_STATE.role=role;HR_STATE.selected=null;hrRenderList();}
@@ -765,7 +820,7 @@ function hrSetSort(value){HR_STATE.sort=value;hrRenderList();}
 function hrOpenNewPerson(){
  const headers=HR_STATE.people[0]?.headers||[];if(!headers.length)return;
  const modal=document.getElementById('hrPersonModal')||(()=>{const x=document.createElement('div');x.id='hrPersonModal';x.className='hr-modal';x.onclick=e=>{if(e.target===x)hrClosePerson();};document.body.appendChild(x);return x;})();
- const fields=headers.map((h,i)=>{if(/No\.?|유닛/i.test(h))return '';const multi=/내용|비고|메모|설명|주소|업무|사역/i.test(h);return '<label class="hr-edit-field"><span>'+E(h)+'</span>'+(multi?'<textarea id="hrNewField'+i+'" rows="2"></textarea>':'<input id="hrNewField'+i+'" type="text">')+'</label>';}).join('');
+ const fields=hrMemberFields(headers,'hrNewField');
  modal.innerHTML='<div class="hr-modal-card hr-member-detail-modal" role="dialog" aria-modal="true"><div class="hr-detail-head"><div><small>NEW MEMBER & FAMILY</small><h3>신규 회원·가족 등록</h3><p>회원 정보를 입력한 뒤 배우자와 자녀 정보를 함께 등록할 수 있습니다.</p></div><button class="btn light ops-small-btn" onclick="hrClosePerson()">닫기 ✕</button></div><form id="hrNewMemberForm" onsubmit="event.preventDefault();hrCreatePerson()"><h4 class="hr-new-section-title">① 회원 정보</h4><div class="hr-edit-grid">'+fields+'</div><div class="hr-new-family-box"><h4 class="hr-new-section-title">② 배우자 정보 <small>(선택)</small></h4><label class="hr-edit-field"><span>배우자 이름</span><input id="hrNewSpouse" type="text" placeholder="배우자 이름"></label><p class="hr-new-hint">배우자가 이미 GMC 회원이면 기존 회원과 가족관계를 연결합니다. 회원이 아니어도 가족 구성원으로 등록할 수 있습니다.</p><h4 class="hr-new-section-title">③ 자녀(MK) 정보 <small>(선택)</small></h4><div id="hrNewChildren"></div><button type="button" class="btn light" onclick="hrAddChildRow()">＋ 자녀 추가</button></div><div class="hr-edit-actions"><button type="button" class="btn light" onclick="hrClosePerson()">취소</button><button type="submit" class="btn">회원·가족 함께 등록</button></div><div id="hrNewMemberMsg"></div></form></div>';
  hrAddChildRow();modal.classList.add('show');document.body.style.overflow='hidden';
 }
@@ -1921,7 +1976,7 @@ function userAdmin(initialTab='register'){
       <div class="member-register-field"><label for="un">이름</label><input id="un" autocomplete="name" placeholder="이름 입력"></div>
       <div class="member-register-field"><label for="uid">아이디</label><input id="uid" autocomplete="username" placeholder="로그인 아이디 입력"></div>
       <div class="member-register-field"><label for="ue">이메일</label><input id="ue" type="email" autocomplete="email" placeholder="이메일 입력"></div>
-      <div class="member-register-field"><label for="ub">소속 지부</label><select id="ub"><option value="">지부 선택</option><option>1지부</option><option>2지부</option><option>3지부</option><option>4지부</option><option>5지부</option><option>수습회원</option><option>기타회원</option></select></div>
+        <div class="member-register-field"><label for="ub">소속 지부</label><select id="ub">${memberBranchOptions()}</select></div>
       <div class="member-register-field"><label for="ur">권한</label><select id="ur"><option>일반회원</option></select></div>
       <div class="member-register-field"><label for="up">초기 비밀번호</label><input id="up" type="password" minlength="6" autocomplete="new-password" required placeholder="6자 이상 입력"></div>
     </div>
@@ -2061,7 +2116,7 @@ async function editUser(id){
         <label>이름</label><input id="eu_name" value="${q(u.name)}">
         <label>아이디</label><input id="eu_username" value="${q(u.username)}">
         <label>이메일</label><input id="eu_email" value="${q(u.email)}">
-        <label>소속 지부</label><select id="eu_branch"><option value="">지부 선택</option><option ${u.branch==='1지부'?'selected':''}>1지부</option><option ${u.branch==='2지부'?'selected':''}>2지부</option><option ${u.branch==='3지부'?'selected':''}>3지부</option><option ${u.branch==='4지부'?'selected':''}>4지부</option><option ${u.branch==='5지부'?'selected':''}>5지부</option><option ${u.branch==='수습회원'?'selected':''}>수습회원</option><option ${u.branch==='기타회원'?'selected':''}>기타회원</option></select>
+        <label for="eu_branch">소속 지부</label><select id="eu_branch">${memberBranchOptions(u.branch)}</select>
         <label>권한</label><select id="eu_role">${['관리자','일반회원'].map(x=>`<option ${x===u.role?'selected':''}>${x}</option>`).join('')}</select>
         <label>상태</label><select id="eu_status"><option ${u.status==='활성'?'selected':''}>활성</option><option ${u.status==='비활성'?'selected':''}>비활성</option></select>
         <button class="btn" style="margin-top:16px" onclick="saveUser('${E(id).replace(/'/g,"&#039;")}')">저장</button>
