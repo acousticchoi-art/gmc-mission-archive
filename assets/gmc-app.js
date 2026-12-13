@@ -694,7 +694,7 @@ async function opsRenderOverview(){
   }
 }
 
-let HR_STATE={people:[],mk:[],mkHeaders:[],families:[],mode:'전체',branch:'전체',query:'',selected:null,sort:'name-asc'};
+let HR_STATE={people:[],researchNames:new Set(),mk:[],mkHeaders:[],families:[],mode:'전체',branch:'전체',query:'',selected:null,sort:'name-asc'};
 const MEMBER_BRANCHES=['1지부','2지부','3지부','4지부','5지부','수습회원','기타회원'];
 function memberBranchOptions(value=''){
  const current=String(value??'');
@@ -726,7 +726,10 @@ function hrFamilyGroups(){
 }
 function hrFamilyFor(name){return hrFamilyGroups().find(g=>g.members.some(x=>x.name===name));}
 function hrOpenPerson(name){
- const p=HR_STATE.people.find(x=>x.name===name);if(!p)return;
+ const person=HR_STATE.people.find(x=>x.name===name);
+ if(person)hrShowPerson(person);
+}
+function hrShowPerson(p,saved=false){
  const family=hrFamilyFor(name),adultNames=family?family.members.map(x=>x.name):[name];
  const familyAdults=adultNames.map(n=>HR_STATE.people.find(x=>x.name===n)||{name:n,role:'가족 구성원'});
  const kids=HR_STATE.mk.filter(k=>{const parents=String(k.parent||'').split(/[,，、/&+·\n]+/).map(hrNorm).filter(Boolean);return parents.length>0&&adultNames.some(n=>parents.includes(hrNorm(n)));});
@@ -739,8 +742,9 @@ function hrOpenPerson(name){
  let modal=document.getElementById('hrPersonModal');
  if(!modal){modal=document.createElement('div');modal.id='hrPersonModal';modal.className='hr-modal';modal.onclick=e=>{if(e.target===modal)hrClosePerson();};document.body.appendChild(modal);}
  const editFields=hrMemberFields(p.headers,'hrEditField',p.v);
- modal.innerHTML='<div class="hr-modal-card hr-member-detail-modal" role="dialog" aria-modal="true" aria-label="회원 상세 정보"><div class="hr-detail-head"><div><small>MEMBER PROFILE</small><h3>'+E(p.name)+'</h3><p>'+E(p.branch)+'</p></div><button class="btn light ops-small-btn" onclick="hrClosePerson()">닫기 ✕</button></div><section id="hrReadPanel"><div class="hr-detail-section-head"><h4>회원 정보</h4><button class="hr-edit-link" id="hrEditToggle" onclick="hrToggleEdit()"><span>✎</span> 정보 수정</button></div><div class="hr-detail-grid">'+fieldsHtml+'</div><div class="hr-family"><h4>가족 구성원</h4>'+(familyHtml||'<p class="hr-empty">등록된 가족 구성원 정보가 없습니다.</p>')+'</div>'+movementHtml+'</section><section id="hrEditPanel" hidden><h4>회원 정보 수정</h4><form class="hr-edit-grid" onsubmit="event.preventDefault();hrSavePerson('+p.rowNumber+')">'+editFields+'<div class="hr-edit-actions"><button type="button" class="btn danger" onclick="hrDeletePerson('+p.rowNumber+')">회원 삭제</button><button type="button" class="btn light" onclick="hrToggleEdit(false)">취소</button><button type="submit" class="btn">변경사항 저장</button></div></form></section></div>';
- modal.dataset.unitId=unitId;modal.classList.add('show');document.body.style.overflow='hidden';hrLoadMovements(unitId);
+ modal.innerHTML='<div class="hr-modal-card hr-member-detail-modal" role="dialog" aria-modal="true" aria-label="회원 상세 정보"><div class="hr-detail-head"><div><small>MEMBER PROFILE</small><h3>'+E(p.name)+'</h3><p>'+E(p.branch)+'</p></div><button class="btn light ops-small-btn" onclick="hrClosePerson()">닫기 ✕</button></div><section id="hrReadPanel"><div class="hr-detail-section-head"><h4>회원 정보</h4><button class="hr-edit-link" id="hrEditToggle" onclick="hrToggleEdit()"><span>✎</span> 정보 수정</button></div>'+(saved?'<div class="notice ok" role="status">변경사항을 저장했습니다.</div>':'')+'<div class="hr-detail-grid">'+fieldsHtml+'</div><div class="hr-family"><h4>가족 구성원</h4>'+(familyHtml||'<p class="hr-empty">등록된 가족 구성원 정보가 없습니다.</p>')+'</div>'+movementHtml+'</section><section id="hrEditPanel" hidden><h4>회원 정보 수정</h4><form class="hr-edit-grid" onsubmit="event.preventDefault();hrSavePerson('+p.rowNumber+')">'+editFields+'<div class="hr-edit-actions"><button type="button" class="btn danger" onclick="hrDeletePerson('+p.rowNumber+')">회원 삭제</button><button type="button" class="btn light" onclick="hrToggleEdit(false)">취소</button><button type="submit" class="btn">변경사항 저장</button></div></form></section></div>';
+ modal.dataset.unitId=unitId;modal.classList.add('show');modal.scrollTop=0;document.body.style.overflow='hidden';hrLoadMovements(unitId);
+ if(saved)modal.querySelector('#hrEditToggle')?.focus({preventScroll:true});
 }
 
 const HR_MOVEMENT_CACHE=window.HR_MOVEMENT_CACHE||(window.HR_MOVEMENT_CACHE={});
@@ -792,23 +796,31 @@ async function hrSavePerson(rowNumber){
  submit.textContent='저장 중…';
  try{
   await A('opsUpdateRow',[T,'회원명단',rowNumber,values]);
-  if(edit.isConnected)hrClosePerson(true);
-  if(OPS_CURRENT_TAB==='인사관리'&&document.getElementById('hrList'))await opsRenderHR();
  }catch(e){
   const msg=document.createElement('div');
   msg.className='notice error';
   msg.setAttribute('role','alert');
   msg.textContent='저장하지 못했습니다: '+e.message;
   edit.prepend(msg);
+  return;
  }finally{
   form.removeAttribute('aria-busy');
   buttons.forEach(button=>button.disabled=false);
   submit.textContent='변경사항 저장';
  }
+ const updated=hrMemberRecord(p.headers,values,rowNumber);
+ const index=HR_STATE.people.indexOf(p);
+ if(index>=0)HR_STATE.people[index]=updated;
+ if(index>=0&&OPS_CURRENT_TAB==='인사관리'&&document.getElementById('hrResults')){
+  const scrollTop=window.scrollY;
+  hrRenderList();
+  window.scrollTo({top:scrollTop,behavior:'instant'});
+ }
+ if(edit.isConnected)hrShowPerson(updated,true);
 }
-function hrClosePerson(afterSave=false){
+function hrClosePerson(){
  const modal=document.getElementById('hrPersonModal');
- if(!afterSave&&modal?.querySelector('#hrEditPanel form[aria-busy="true"]'))return;
+ if(modal?.querySelector('#hrEditPanel form[aria-busy="true"]'))return;
  modal?.classList.remove('show');
  document.body.style.overflow='';
 }
@@ -883,8 +895,9 @@ function hrRenderList(resultsOnly=false){
  const resultHtml=people.length&&html?html:'<div class="hr-empty">검색 조건에 맞는 회원이 없습니다.</div>';
  const results=host.querySelector('#hrResults'),count=host.querySelector('#hrResultCount');
  if(resultsOnly&&results&&count){count.innerHTML=people.length+' <span>검색 결과</span>';results.innerHTML=resultHtml;return;}
- const roles=['전체',...new Set(all.map(p=>p.role).filter(Boolean))];
- host.innerHTML='<div class="hr-list-toolbar"><div class="hr-mode-switch">'+modeBtns+'</div><div class="hr-filter-row"><input type="search" value="'+E(HR_STATE.query)+'" placeholder="이름·지부·직책·사역지역 검색" oninput="hrSetQuery(this.value,event.isComposing)" oncompositionend="hrSetQuery(this.value,false)"><select aria-label="지부 필터" onchange="hrSetBranch(this.value)"><option value="전체" '+(branch==='전체'?'selected':'')+'>전체 지부</option>'+[...new Set(all.map(p=>p.branch).filter(Boolean))].map(x=>'<option value="'+E(x)+'" '+(x===branch?'selected':'')+'>'+E(x)+'</option>').join('')+'</select><select aria-label="직책 필터" onchange="hrSetRole(this.value)"><option value="전체" '+(role==='전체'?'selected':'')+'>전체 직책</option>'+roles.filter(x=>x!=='전체').map(x=>'<option value="'+E(x)+'" '+(x===role?'selected':'')+'>'+E(x)+'</option>').join('')+'</select></div></div><div class="hr-result-toolbar"><div class="hr-list-count" id="hrResultCount">'+people.length+' <span>검색 결과</span></div><div class="hr-result-actions"><select aria-label="회원 정렬" onchange="hrSetSort(this.value)"><option value="name-asc" '+(HR_STATE.sort==='name-asc'?'selected':'')+'>이름순</option><option value="name-desc" '+(HR_STATE.sort==='name-desc'?'selected':'')+'>이름 역순</option><option value="start-asc" '+(HR_STATE.sort==='start-asc'?'selected':'')+'>사역시작일 빠른순</option><option value="start-desc" '+(HR_STATE.sort==='start-desc'?'selected':'')+'>사역시작일 최근순</option><option value="branch" '+(HR_STATE.sort==='branch'?'selected':'')+'>지부순</option></select><button class="btn light" onclick="hrFamilyManager()">가족관계 관리</button><button class="btn" onclick="hrOpenNewPerson()">＋ 회원 추가</button>'+'</div></div><div id="hrResults">'+resultHtml+'</div>';
+ const branches=[...new Set([...all.map(p=>p.branch),branch])].filter(x=>x&&x!=='전체');
+ const roles=[...new Set([...all.map(p=>p.role),role])].filter(x=>x&&x!=='전체');
+ host.innerHTML='<div class="hr-list-toolbar"><div class="hr-mode-switch">'+modeBtns+'</div><div class="hr-filter-row"><input type="search" value="'+E(HR_STATE.query)+'" placeholder="이름·지부·직책·사역지역 검색" oninput="hrSetQuery(this.value,event.isComposing)" oncompositionend="hrSetQuery(this.value,false)"><select aria-label="지부 필터" onchange="hrSetBranch(this.value)"><option value="전체" '+(branch==='전체'?'selected':'')+'>전체 지부</option>'+branches.map(x=>'<option value="'+E(x)+'" '+(x===branch?'selected':'')+'>'+E(x)+'</option>').join('')+'</select><select aria-label="직책 필터" onchange="hrSetRole(this.value)"><option value="전체" '+(role==='전체'?'selected':'')+'>전체 직책</option>'+roles.map(x=>'<option value="'+E(x)+'" '+(x===role?'selected':'')+'>'+E(x)+'</option>').join('')+'</select></div></div><div class="hr-result-toolbar"><div class="hr-list-count" id="hrResultCount">'+people.length+' <span>검색 결과</span></div><div class="hr-result-actions"><select aria-label="회원 정렬" onchange="hrSetSort(this.value)"><option value="name-asc" '+(HR_STATE.sort==='name-asc'?'selected':'')+'>이름순</option><option value="name-desc" '+(HR_STATE.sort==='name-desc'?'selected':'')+'>이름 역순</option><option value="start-asc" '+(HR_STATE.sort==='start-asc'?'selected':'')+'>사역시작일 빠른순</option><option value="start-desc" '+(HR_STATE.sort==='start-desc'?'selected':'')+'>사역시작일 최근순</option><option value="branch" '+(HR_STATE.sort==='branch'?'selected':'')+'>지부순</option></select><button class="btn light" onclick="hrFamilyManager()">가족관계 관리</button><button class="btn" onclick="hrOpenNewPerson()">＋ 회원 추가</button>'+'</div></div><div id="hrResults">'+resultHtml+'</div>';
 }
 function hrDateSort(v){const t=Date.parse(String(v||'').replace(/[.년]/g,'-').replace(/월|일/g,'').replace(/\s+/g,''));return Number.isFinite(t)?t:9999999999999;}
 
@@ -953,6 +966,19 @@ async function hrDeleteFamily(id){
   await A('hrSaveFamilies',[T,next]);const check=await A('hrGetFamilies',[T]);HR_STATE.families=check.records||[];hrFamilyManager();
  }catch(e){alert('이력 확인 또는 가족 삭제에 실패했습니다. 데이터 보호를 위해 삭제하지 않았습니다: '+e.message);}
 }
+function hrMemberRecord(headers,values,rowNumber){
+ const field=pattern=>values[headers.findIndex(header=>pattern.test(String(header)))];
+ const name=String(field(/성명|이름/)??'').trim();
+ const base=String(field(/GMC.*직책|직책/)??'').trim()||'사원';
+ const role=HR_STATE.researchNames.has(name)?(base==='사원'?'연구위원':base+' · 연구위원'):base;
+ return {
+  name,role,rowNumber,headers,v:values,
+  branch:String(values[hrBranchIndex(headers)]??'').normalize('NFC').trim()||'미분류',
+  place:field(/사역지역|사역 지역|^선교사역$/)||'',
+  start:String(field(/사역시작일|사역 시작일|선교.*시작일|파송일/)??''),
+  major:String(field(/주요사역|주요 사역|^주사역$/)??'')
+ };
+}
 async function opsRenderHR(){
  if(!ME||ME.role!=='관리자')return;
  opsCollapseMenuOnMobile();
@@ -968,8 +994,8 @@ async function opsRenderHR(){
   const researchNameIdx=cix(/성명|이름/),researchMembersIdx=cix(/부코디|위원|구성원/);
   const researchNames=new Set();
   if(researchRow){const lead=String(researchRow.values[researchNameIdx]||'').trim();(String(researchRow.values[researchMembersIdx]||'').split(/[·ㆍ,、/&\\n]+/).map(x=>x.trim()).filter(Boolean)).forEach(n=>researchNames.add(n));}
-  const ni=ix(m.headers,/성명|이름/),bi=hrBranchIndex(m.headers),ri=ix(m.headers,/GMC.*직책|직책/),li=ix(m.headers,/사역지역|사역 지역|^선교사역$/),si=ix(m.headers,/사역시작일|사역 시작일|선교.*시작일|파송일/),mai=ix(m.headers,/주요사역|주요 사역|^주사역$/);
-  HR_STATE.people=m.records.map(x=>{const name=String(x.values[ni]||'').trim(),base=String(x.values[ri]||'').trim()||'사원',isResearch=researchNames.has(name);return {name,branch:String(x.values[bi]??'').normalize('NFC').trim()||'미분류',role:isResearch?(base==='사원'?'연구위원':base+' · 연구위원'):base,place:x.values[li]||'',start:si>=0?String(x.values[si]||''):'',major:mai>=0?String(x.values[mai]||''):'',v:x.values,headers:m.headers,rowNumber:x.rowNumber};}).filter(x=>x.name);
+  HR_STATE.researchNames=researchNames;
+  HR_STATE.people=m.records.map(x=>hrMemberRecord(m.headers,x.values,x.rowNumber)).filter(x=>x.name);
   const pi=ix(mk.headers,/부모|선교사/),mi=ix(mk.headers,/MK 이름|이름/),yi=ix(mk.headers,/출생연도/),ri2=ix(mk.headers,/거주 여부|거주/);
   HR_STATE.mkHeaders=mk.headers||[];HR_STATE.mk=mk.records.map(x=>({parent:x.values[pi]||'',name:x.values[mi]||'',birth:x.values[yi]||'',resident:x.values[ri2]||''})).filter(x=>x.name);
   HR_STATE.families=overview.families||[];
