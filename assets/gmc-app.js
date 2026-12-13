@@ -730,7 +730,7 @@ function hrOpenPerson(name){
  if(person)hrShowPerson(person);
 }
 function hrShowPerson(p,saved=false){
- const family=hrFamilyFor(name),adultNames=family?family.members.map(x=>x.name):[name];
+ const family=hrFamilyFor(p.name),adultNames=family?family.members.map(x=>x.name):[p.name];
  const familyAdults=adultNames.map(n=>HR_STATE.people.find(x=>x.name===n)||{name:n,role:'가족 구성원'});
  const kids=HR_STATE.mk.filter(k=>{const parents=String(k.parent||'').split(/[,，、/&+·\n]+/).map(hrNorm).filter(Boolean);return parents.length>0&&adultNames.some(n=>parents.includes(hrNorm(n)));});
  const fields=p.headers.map((h,i)=>({h,v:(/직책/.test(String(h))&&!String(p.v[i]||'').trim()?p.role:(p.v[i]||'')),i})).filter(x=>!/No\.?|유닛/i.test(x.h));
