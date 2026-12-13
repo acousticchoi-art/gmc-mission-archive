@@ -1212,7 +1212,9 @@ html body #app > .container.ops-page .ops-table-wrap{
 .hr-member-detail-modal h4{margin:14px 0 10px;color:#203e57;font-size:14px}
 .hr-edit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .hr-edit-field{display:flex;flex-direction:column;gap:6px;color:#65798a;font-size:12px}
-.hr-edit-field input,.hr-edit-field select,.hr-edit-field textarea{width:100%;box-sizing:border-box;border:1px solid #d8e1e8;border-radius:8px;padding:10px 11px;font:inherit;font-size:16px;color:#243b50;background:#fff}
+.hr-edit-field input,.hr-edit-field select,.hr-edit-field textarea{width:100%;min-width:0;box-sizing:border-box;border:1px solid #d8e1e8;border-radius:8px;padding:10px 11px;font:inherit;font-size:16px;line-height:1.4;color:#243b50;background:#fff}
+.hr-edit-field input,.hr-edit-field select{min-height:46px}
+.hr-edit-field :is(input,textarea):focus-visible{outline:2px solid #446e8d;outline-offset:1px}
 .hr-edit-field textarea{resize:vertical;min-height:58px}
 .hr-edit-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding-top:10px}
 @media(max-width:600px){.hr-edit-grid{grid-template-columns:1fr}.hr-edit-actions{grid-column:1}}
@@ -1590,7 +1592,7 @@ html body #app>.container.ops-page{font-family:inherit;color:#263b4d}
  .hr-mode-switch .hr-mode{min-width:0;min-height:42px;padding:8px 5px;font-size:13px;font-weight:700;white-space:nowrap;border-radius:8px}
  .hr-filter-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
  .hr-filter-row input{grid-column:1/-1!important;min-height:46px;height:46px!important;font-size:15px!important;padding:0 13px!important}
- .hr-filter-row select{min-width:0;width:100%;height:44px!important;font-size:13px!important;padding:0 9px!important}
+ .hr-filter-row select{min-width:0;width:100%;height:44px!important;font-size:13px!important;padding-inline-start:9px!important}
  .hr-result-toolbar{display:flex;flex-direction:column;align-items:stretch;gap:9px;margin:12px 0}
  .hr-result-toolbar .hr-list-count{font-size:15px}
  .hr-result-toolbar .hr-list-count span{font-size:12px}
@@ -2610,3 +2612,28 @@ html body #app > .container.ops-page .ops-table-wrap {
 .res-actions button:disabled{opacity:.45;cursor:not-allowed}
 #opsContent .ops-event-chip.res-lodging,.ops-event-legend .res-lodging{background:#e8f3ed;color:#286345}
 @media(max-width:700px){.res-section{padding:14px}.res-form{gap:12px}.res-choice{padding:10px 8px;gap:6px}.res-choice strong{font-size:13px}.res-choice small{font-size:10px}.res-modes{gap:6px}.res-modes .res-choice{align-items:flex-start;flex-direction:column}.res-info{grid-template-columns:1fr;gap:12px}.res-date-row.is-range:has(.res-remove){grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.res-remove{width:34px;height:46px}.res-date-row input{min-width:0}.res-heading{gap:9px}.res-heading>b{width:30px;height:30px}.res-actions{padding-top:12px}}
+
+.hr-edit-field select,
+.hr-filter-row select,
+.hr-result-actions select{
+  appearance:none;
+  padding-inline-end:36px;
+  background-image:linear-gradient(45deg,transparent 50%,#536c81 50%),linear-gradient(135deg,#536c81 50%,transparent 50%);
+  background-position:right 17px center,right 12px center;
+  background-size:5px 5px;
+  background-repeat:no-repeat;
+  cursor:pointer;
+}
+.hr-edit-field select:focus-visible,
+.hr-filter-row select:focus-visible,
+.hr-result-actions select:focus-visible{
+  outline:2px solid #446e8d;
+  outline-offset:1px;
+}
+@media (forced-colors:active){
+  .hr-edit-field select,.hr-filter-row select,.hr-result-actions select{
+    appearance:auto;
+    padding-inline-end:11px;
+    background-image:none;
+  }
+}

@@ -718,7 +718,7 @@ function hrMemberFields(headers,prefix,values=[]){
   return '<label class="hr-edit-field"><span>'+E(index===branchIndex?'소속 지부':header)+'</span>'+control+'</label>';
  }).join('');
 }
-function hrNorm(v){return String(v||'').toLowerCase().replace(/[\\s·ㆍ,，、/]+/g,'').trim();}
+function hrNorm(v){return String(v??'').normalize('NFC').toLowerCase().replace(/[\s\u200B\u2060·ㆍ,，、/]+/g,'');}
 function hrFamilyGroups(){
  const map=new Map();
  HR_STATE.families.forEach(x=>{if(!map.has(x.familyId))map.set(x.familyId,[]);map.get(x.familyId).push(x);});
@@ -827,7 +827,11 @@ function hrClosePerson(){
 function hrSetMode(mode){HR_STATE.mode=mode;HR_STATE.selected=null;hrRenderList();}
 function hrSetBranch(branch){HR_STATE.branch=branch;HR_STATE.selected=null;hrRenderList();}
 function hrSetRole(role){HR_STATE.role=role;HR_STATE.selected=null;hrRenderList();}
-function hrSetQuery(q,isComposing){HR_STATE.query=q;if(isComposing)return;hrRenderList(true);}
+function hrSetQuery(value){
+ if(value===HR_STATE.query)return;
+ HR_STATE.query=value;
+ hrRenderList(true);
+}
 function hrSetSort(value){HR_STATE.sort=value;hrRenderList();}
 function hrOpenNewPerson(){
  const headers=HR_STATE.people[0]?.headers||[];if(!headers.length)return;
@@ -897,7 +901,7 @@ function hrRenderList(resultsOnly=false){
  if(resultsOnly&&results&&count){count.innerHTML=people.length+' <span>검색 결과</span>';results.innerHTML=resultHtml;return;}
  const branches=[...new Set([...all.map(p=>p.branch),branch])].filter(x=>x&&x!=='전체');
  const roles=[...new Set([...all.map(p=>p.role),role])].filter(x=>x&&x!=='전체');
- host.innerHTML='<div class="hr-list-toolbar"><div class="hr-mode-switch">'+modeBtns+'</div><div class="hr-filter-row"><input type="search" value="'+E(HR_STATE.query)+'" placeholder="이름·지부·직책·사역지역 검색" oninput="hrSetQuery(this.value,event.isComposing)" oncompositionend="hrSetQuery(this.value,false)"><select aria-label="지부 필터" onchange="hrSetBranch(this.value)"><option value="전체" '+(branch==='전체'?'selected':'')+'>전체 지부</option>'+branches.map(x=>'<option value="'+E(x)+'" '+(x===branch?'selected':'')+'>'+E(x)+'</option>').join('')+'</select><select aria-label="직책 필터" onchange="hrSetRole(this.value)"><option value="전체" '+(role==='전체'?'selected':'')+'>전체 직책</option>'+roles.map(x=>'<option value="'+E(x)+'" '+(x===role?'selected':'')+'>'+E(x)+'</option>').join('')+'</select></div></div><div class="hr-result-toolbar"><div class="hr-list-count" id="hrResultCount">'+people.length+' <span>검색 결과</span></div><div class="hr-result-actions"><select aria-label="회원 정렬" onchange="hrSetSort(this.value)"><option value="name-asc" '+(HR_STATE.sort==='name-asc'?'selected':'')+'>이름순</option><option value="name-desc" '+(HR_STATE.sort==='name-desc'?'selected':'')+'>이름 역순</option><option value="start-asc" '+(HR_STATE.sort==='start-asc'?'selected':'')+'>사역시작일 빠른순</option><option value="start-desc" '+(HR_STATE.sort==='start-desc'?'selected':'')+'>사역시작일 최근순</option><option value="branch" '+(HR_STATE.sort==='branch'?'selected':'')+'>지부순</option></select><button class="btn light" onclick="hrFamilyManager()">가족관계 관리</button><button class="btn" onclick="hrOpenNewPerson()">＋ 회원 추가</button>'+'</div></div><div id="hrResults">'+resultHtml+'</div>';
+ host.innerHTML='<div class="hr-list-toolbar"><div class="hr-mode-switch">'+modeBtns+'</div><div class="hr-filter-row"><input type="search" value="'+E(HR_STATE.query)+'" placeholder="이름·지부·직책·사역지역 검색" oninput="hrSetQuery(this.value)" oncompositionend="hrSetQuery(this.value)"><select aria-label="지부 필터" onchange="hrSetBranch(this.value)"><option value="전체" '+(branch==='전체'?'selected':'')+'>전체 지부</option>'+branches.map(x=>'<option value="'+E(x)+'" '+(x===branch?'selected':'')+'>'+E(x)+'</option>').join('')+'</select><select aria-label="직책 필터" onchange="hrSetRole(this.value)"><option value="전체" '+(role==='전체'?'selected':'')+'>전체 직책</option>'+roles.map(x=>'<option value="'+E(x)+'" '+(x===role?'selected':'')+'>'+E(x)+'</option>').join('')+'</select></div></div><div class="hr-result-toolbar"><div class="hr-list-count" id="hrResultCount" role="status">'+people.length+' <span>검색 결과</span></div><div class="hr-result-actions"><select aria-label="회원 정렬" onchange="hrSetSort(this.value)"><option value="name-asc" '+(HR_STATE.sort==='name-asc'?'selected':'')+'>이름순</option><option value="name-desc" '+(HR_STATE.sort==='name-desc'?'selected':'')+'>이름 역순</option><option value="start-asc" '+(HR_STATE.sort==='start-asc'?'selected':'')+'>사역시작일 빠른순</option><option value="start-desc" '+(HR_STATE.sort==='start-desc'?'selected':'')+'>사역시작일 최근순</option><option value="branch" '+(HR_STATE.sort==='branch'?'selected':'')+'>지부순</option></select><button class="btn light" onclick="hrFamilyManager()">가족관계 관리</button><button class="btn" onclick="hrOpenNewPerson()">＋ 회원 추가</button>'+'</div></div><div id="hrResults">'+resultHtml+'</div>';
 }
 function hrDateSort(v){const t=Date.parse(String(v||'').replace(/[.년]/g,'-').replace(/월|일/g,'').replace(/\s+/g,''));return Number.isFinite(t)?t:9999999999999;}
 
