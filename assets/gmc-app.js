@@ -1230,23 +1230,65 @@ function opsReservationData(){
 function opsReservationSetView(v){OPS_RES_VIEW=v;opsRenderReservationCalendar();}
 function opsReservationShift(n){if(OPS_RES_VIEW==='month'){const d=new Date(OPS_RES_YEAR,OPS_RES_MONTH+n,1);OPS_RES_YEAR=d.getFullYear();OPS_RES_MONTH=d.getMonth();}else OPS_RES_YEAR+=n;opsRenderReservationCalendar();}
 function opsReservationToday(){const d=new Date();OPS_RES_YEAR=d.getFullYear();OPS_RES_MONTH=d.getMonth();opsRenderReservationCalendar();}
-function opsRenderReservationCalendar(){
+function opsRenderReservationCalendar(updateResults=false){
  const content=document.getElementById('opsContent');if(!content)return;
  const currentSearch=document.getElementById('opsReservationSearch')?.value||'';
- const reservations=opsReservationData(),months=['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
- const title=OPS_RES_VIEW==='year'?OPS_RES_YEAR+'년':OPS_RES_YEAR+'년 '+(OPS_RES_MONTH+1)+'월';
- const nav='<div class="ops-event-toolbar"><div class="ops-event-nav"><button class="btn light" onclick="opsReservationShift(-1)">‹</button><strong>'+title+'</strong><button class="btn light" onclick="opsReservationShift(1)">›</button><button class="btn light" onclick="opsReservationToday()">오늘</button></div><div class="ops-event-actions"><div class="ops-event-views"><button class="btn '+(OPS_RES_VIEW==='year'?'':'light')+'" onclick="opsReservationSetView(\'year\')">연간</button><button class="btn '+(OPS_RES_VIEW==='month'?'':'light')+'" onclick="opsReservationSetView(\'month\')">월간</button></div><button class="btn" onclick="opsOpenForm()">＋ 예약 등록</button></div></div>';
- const search='<div class="ops-table-tools"><input id="opsReservationSearch" type="search" value="'+E(currentSearch)+'" placeholder="예약자·장소·목적 검색" oninput="opsRenderReservationCalendar()"><span>'+reservations.length+'건 예약</span></div>';
- const q=currentSearch.trim().toLowerCase(),filtered=reservations.filter(x=>!q||[x.name,x.room,x.purpose,x.time,opsResLabel(x.type)].join(' ').toLowerCase().includes(q));
- const chip=x=>'<button class="ops-event-chip '+(x.type==='lodging'?'res-lodging':'planned')+'" onclick="opsOpenForm('+x.row.rowNumber+')" title="'+E([x.name,opsResLabel(x.type),x.time,x.room,x.purpose].filter(Boolean).join(' · '))+'"><span>'+E([x.name,opsResLabel(x.type),x.time,x.purpose].filter(Boolean).join(' · ')||x.room||'예약')+'</span></button>';
+ const query=hrNorm(currentSearch);
+ const reservations=opsReservationData().filter(x=>
+  hrNorm([x.name,x.room,x.purpose,x.time,opsResLabel(x.type)].join(' ')).includes(query)
+ ).sort((a,b)=>a.date-b.date);
+ const yearly=OPS_RES_VIEW==='year';
+ const title=OPS_RES_YEAR+'년'+(yearly?'':' '+(OPS_RES_MONTH+1)+'월');
+ const first=new Date(OPS_RES_YEAR,yearly?0:OPS_RES_MONTH,1);
+ const nextPeriod=new Date(OPS_RES_YEAR,yearly?12:OPS_RES_MONTH+1,1);
+ const visible=reservations.filter(x=>x.date<nextPeriod&&x.endDate>=first);
+ const count=items=>new Set(items.map(x=>x.row.rowNumber)).size;
+ const name=x=>x.name||x.room||'예약';
+ const kind=x=>x.type==='lodging'?'res-lodging':'planned';
+ const shortDate=d=>(d.getMonth()+1)+'월 '+d.getDate()+'일';
+ const chip=x=>{
+  const label=opsResLabel(x.type);
+  const description=[name(x),label,x.purpose].filter(Boolean).join(' · ');
+  return '<button type="button" class="ops-event-chip ops-res-chip '+kind(x)+'" onclick="opsOpenForm('+x.row.rowNumber+')" title="'+E(description)+'" aria-label="'+E(description)+'"><strong>'+E(name(x))+'</strong></button>';
+ };
  let body='';
- if(OPS_RES_VIEW==='year'){
-  body='<div class="ops-year-grid">'+months.map((m,mi)=>{const monthStart=new Date(OPS_RES_YEAR,mi,1),monthEnd=new Date(OPS_RES_YEAR,mi+1,0,23,59,59);const list=filtered.filter(x=>x.date<=monthEnd&&x.endDate>=monthStart);return '<button class="ops-year-month" onclick="OPS_RES_MONTH='+mi+';opsReservationSetView(\'month\')"><strong>'+m+'</strong><span>'+list.length+'건 예약</span><div>'+list.slice(0,3).map(x=>'<small>'+x.date.getDate()+'일 · '+E([x.name,opsResLabel(x.type),x.purpose].filter(Boolean).join(' · '))+'</small>').join('')+(list.length>3?'<small>외 '+(list.length-3)+'건</small>':'')+'</div></button>';}).join('')+'</div>';
+ if(yearly){
+  const months=Array.from({length:12},(_,month)=>{
+   const start=new Date(OPS_RES_YEAR,month,1),end=new Date(OPS_RES_YEAR,month+1,1);
+   const items=visible.filter(x=>x.date<end&&x.endDate>=start);
+   const unique=[...new Map(items.map(x=>[x.row.rowNumber,x])).values()];
+   const preview=unique.slice(0,3).map(x=>'<small>'+E(name(x))+' · '+E(opsResLabel(x.type))+'</small>').join('');
+   return '<button type="button" class="ops-year-month" onclick="OPS_RES_MONTH='+month+';opsReservationSetView(\'month\')"><strong>'+(month+1)+'월</strong><span>'+unique.length+'건 예약</span><div>'+preview+(unique.length>3?'<small>외 '+(unique.length-3)+'건</small>':'')+'</div></button>';
+  }).join('');
+  body='<div class="ops-year-grid">'+months+'</div>';
  }else{
-  const first=new Date(OPS_RES_YEAR,OPS_RES_MONTH,1),offset=first.getDay(),start=new Date(OPS_RES_YEAR,OPS_RES_MONTH,1-offset),total=Math.ceil((offset+new Date(OPS_RES_YEAR,OPS_RES_MONTH+1,0).getDate())/7)*7,week=['일','월','화','수','목','금','토'];
-  body='<div class="ops-month-calendar"><div class="ops-weekdays">'+week.map(x=>'<span>'+x+'</span>').join('')+'</div><div class="ops-calendar-days">'+Array.from({length:total},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);const list=filtered.filter(x=>x.date<=d&&x.endDate>=d);return '<div class="ops-calendar-day '+(d.getMonth()!==OPS_RES_MONTH?'outside':'')+(d.toDateString()===new Date().toDateString()?' today':'')+'"><span class="ops-day-number">'+d.getDate()+'</span><div class="ops-day-events">'+list.map(chip).join('')+'</div></div>';}).join('')+'</div></div>';
+  const offset=first.getDay(),start=new Date(OPS_RES_YEAR,OPS_RES_MONTH,1-offset);
+  const total=Math.ceil((offset+new Date(OPS_RES_YEAR,OPS_RES_MONTH+1,0).getDate())/7)*7;
+  const today=new Date().toDateString();
+  const days=Array.from({length:total},(_,i)=>{
+   const day=new Date(start);day.setDate(start.getDate()+i);
+   const items=reservations.filter(x=>x.date<=day&&x.endDate>=day);
+   const classes=(day.getMonth()!==OPS_RES_MONTH?' outside':'')+(day.toDateString()===today?' today':'');
+   return '<div class="ops-calendar-day'+classes+'"><span class="ops-day-number">'+day.getDate()+'</span><div class="ops-day-events">'+items.map(chip).join('')+'</div></div>';
+  }).join('');
+  const weekdays=['일','월','화','수','목','금','토'].map(day=>'<span>'+day+'</span>').join('');
+  const items=visible.map(x=>{
+   const date=shortDate(x.date)+(x.date.getTime()===x.endDate.getTime()?'':' ~ '+shortDate(x.endDate));
+   const details=[x.purpose,x.room,x.time].filter(Boolean).join(' · ');
+   return '<button type="button" class="ops-event-list-item ops-res-list-item" onclick="opsOpenForm('+x.row.rowNumber+')"><span>'+E(date)+'</span><span><strong>'+E(name(x))+'</strong>'+(details?'<small>'+E(details)+'</small>':'')+'</span><span class="ops-res-kind '+kind(x)+'">'+E(opsResLabel(x.type))+'</span></button>';
+  }).join('');
+  body='<div class="ops-month-calendar ops-res-calendar"><div class="ops-weekdays">'+weekdays+'</div><div class="ops-calendar-days">'+days+'</div></div>'+
+   '<section class="ops-event-list ops-res-list"><h4>이달의 예약</h4>'+(items||'<p>'+(query?'검색 결과가 없습니다.':'등록된 예약이 없습니다.')+'</p>')+'</section>';
  }
- content.innerHTML='<div class="ops-section-head"><div><h3>사무실 예약</h3><p>연간·월간 예약 일정을 확인하고 관리합니다.</p></div><div class="ops-head-actions"></div></div>'+nav+search+body+'<div class="ops-event-legend"><span class="planned">회의 · 미분류</span><span class="res-lodging">숙박</span><small>예약을 선택하면 상세 내용을 수정할 수 있습니다.</small></div>';
+ if(!updateResults){
+  const heading='<div class="ops-section-head"><h3>사무실 예약</h3></div>';
+  const nav='<div class="ops-event-toolbar"><div class="ops-event-nav"><button type="button" class="btn light" aria-label="이전 '+(yearly?'해':'달')+'" onclick="opsReservationShift(-1)">‹</button><strong>'+title+'</strong><button type="button" class="btn light" aria-label="다음 '+(yearly?'해':'달')+'" onclick="opsReservationShift(1)">›</button><button type="button" class="btn light" onclick="opsReservationToday()">오늘</button></div><div class="ops-event-actions"><div class="ops-event-views"><button type="button" class="btn '+(yearly?'':'light')+'" aria-pressed="'+yearly+'" onclick="opsReservationSetView(\'year\')">연간</button><button type="button" class="btn '+(yearly?'light':'')+'" aria-pressed="'+!yearly+'" onclick="opsReservationSetView(\'month\')">월간</button></div><button type="button" class="btn" onclick="opsOpenForm()">＋ 예약 등록</button></div></div>';
+  const search='<div class="ops-table-tools ops-res-tools"><input id="opsReservationSearch" type="search" value="'+E(currentSearch)+'" aria-label="예약 검색" placeholder="예약자·장소·목적 검색" oninput="opsRenderReservationCalendar(true)"><span id="opsReservationCount" role="status"></span></div>';
+  const legend='<div class="ops-event-legend ops-res-legend"><span class="planned">회의 · 미분류</span><span class="res-lodging">숙박</span></div>';
+  content.innerHTML=heading+nav+search+legend+'<div id="opsReservationResults"></div>';
+ }
+ document.getElementById('opsReservationResults').innerHTML=body;
+ document.getElementById('opsReservationCount').textContent=count(visible)+'건 예약';
 }
 
 function opsRenderTable(){
