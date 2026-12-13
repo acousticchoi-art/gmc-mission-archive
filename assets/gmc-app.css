@@ -1708,18 +1708,6 @@ html body #app>.container.ops-page{font-family:inherit;color:#263b4d}
  #opsContent .ops-day-events{gap:3px}
  #opsContent .ops-event-chip{min-height:0;padding:4px 3px;font-size:10px;line-height:1.3;border-radius:4px;text-align:left}
  #opsContent .ops-event-chip span{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal!important;overflow:hidden;text-overflow:clip;overflow-wrap:anywhere;font-size:10px;line-height:1.3}
- #opsContent .ops-event-list{margin-top:16px;border:1px solid #dce5eb;border-radius:10px;background:#fff;overflow:hidden}
-.ops-event-list h4,.ops-event-list p{margin:0;padding:12px 14px}
-.ops-event-list-item{display:grid;grid-template-columns:minmax(100px,max-content) minmax(0,1fr);gap:12px;align-items:start;width:100%;padding:11px 14px;border:0;border-top:1px solid #e9eff3;background:#fff;color:#24445d;text-align:left;cursor:pointer}
-.ops-event-list-item:hover,.ops-event-list-item:focus-visible{background:#edf4f9}
-.ops-event-list-item>span:first-child,.ops-event-list-item small{color:#526a7d;font-size:12px}
-.ops-event-list-item strong,.ops-event-list-item small{display:block;overflow-wrap:anywhere}
-.ops-event-list-item small{margin-top:3px}
-@media(max-width:600px){
- #opsEventResults{display:flex;flex-direction:column;gap:12px}
- .ops-event-list{order:-1;margin-top:0}
- .ops-event-list-item{grid-template-columns:minmax(0,1fr);gap:3px}
-}
 .ops-event-legend{gap:7px;flex-wrap:wrap;margin-top:10px}
  #opsContent .ops-event-legend span{font-size:12px}
  #opsContent .ops-year-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
@@ -2682,4 +2670,61 @@ html body #app > .container.ops-page .ops-table-wrap {
   .ops-res-calendar .ops-res-chip{font-size:10px;padding:3px 2px;border-inline-start-width:2px}
   #opsContent .ops-res-list-item{grid-template-columns:minmax(0,1fr) auto}
   .ops-res-list-item>span:nth-child(2){grid-row:2;grid-column:1/-1}
+}
+
+#opsContent .ops-event-list{
+  min-width:0;
+  margin:14px 0 0;
+  border:1px solid #dce5eb;
+  border-radius:10px;
+  background:#fff;
+  overflow:hidden;
+}
+.ops-event-list h4{
+  margin:0;
+  padding:13px 15px;
+  background:#f1f5f7;
+  color:#224762;
+  font-size:14px;
+}
+.ops-event-list p{margin:0;padding:14px 15px;color:#526a7d;font-size:13px}
+.ops-event-list-item{
+  display:grid;
+  grid-template-columns:minmax(110px,max-content) minmax(0,1fr);
+  align-items:start;
+  gap:5px 13px;
+  width:100%;
+  padding:12px 15px;
+  border:0;
+  border-top:1px solid #e9eff3;
+  background:#fff;
+  color:#24445d;
+  text-align:left;
+}
+.ops-event-list-item:hover,.ops-event-list-item:focus-visible{background:#edf4f9}
+.ops-event-list-item:focus-visible{outline:2px solid #426e8d;outline-offset:-2px}
+.ops-event-list-item>span:first-child{color:#42657f;font-size:12px;font-weight:650}
+.ops-event-list-item strong,.ops-event-list-item small{display:block;overflow-wrap:anywhere}
+.ops-event-list-item strong{font-size:14px;line-height:1.4}
+.ops-event-list-item small{margin-top:4px;color:#526a7d;font-size:12px;line-height:1.55}
+@media(min-width:1080px){
+  #opsContent :is(#opsEventResults,#opsReservationResults):has(>.ops-month-calendar){
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(270px,29%);
+    gap:16px;
+    align-items:start;
+  }
+  #opsContent :is(#opsEventResults,#opsReservationResults)>.ops-event-list{margin:0}
+  #opsContent #opsEventResults .ops-event-list-item{grid-template-columns:minmax(0,1fr)}
+  #opsContent #opsReservationResults .ops-res-list-item{grid-template-columns:minmax(0,1fr) auto}
+  #opsReservationResults .ops-res-list-item>span:nth-child(2){grid-column:1/-1;grid-row:2}
+}
+@media(max-width:700px){
+  #opsContent :is(#opsEventResults,#opsReservationResults):has(>.ops-month-calendar){
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+  }
+  #opsContent :is(#opsEventResults,#opsReservationResults)>.ops-event-list{order:-1;margin:0}
+  #opsContent #opsEventResults .ops-event-list-item{grid-template-columns:minmax(0,1fr)}
 }
