@@ -731,18 +731,18 @@ function hrOpenPerson(name){
 }
 function hrShowPerson(p,saved=false){
  const family=hrFamilyFor(p.name),adultNames=family?family.members.map(x=>x.name):[p.name];
- const familyAdults=adultNames.map(n=>HR_STATE.people.find(x=>x.name===n)||{name:n,role:'가족 구성원'});
+ const familyAdults=adultNames.map(n=>HR_STATE.people.find(x=>x.name===n)||{name:n,role:'유닛 구성원'});
  const kids=HR_STATE.mk.filter(k=>{const parents=String(k.parent||'').split(/[,，、/&+·\n]+/).map(hrNorm).filter(Boolean);return parents.length>0&&adultNames.some(n=>parents.includes(hrNorm(n)));});
  const fields=p.headers.map((h,i)=>({h,v:(/직책/.test(String(h))&&!String(p.v[i]||'').trim()?p.role:(p.v[i]||'')),i})).filter(x=>!/No\.?|유닛/i.test(x.h));
  const fieldsHtml=fields.map(x=>'<div class="hr-detail-field"><small>'+E(x.h)+'</small><b>'+E(x.v)+'</b></div>').join('');
- const adultHtml=familyAdults.map(x=>{const rel=x.name===p.name?'본인':(x.name===family?.head?.name?'배우자 · 가정 대표':(family.members.find(m=>m.name===x.name)?.relationship||'가족'));return '<div class="hr-child"><b>'+E(x.name)+'</b><span>'+E(rel)+'</span><small>'+E(x.role||'')+'</small></div>';}).join('');
+ const adultHtml=familyAdults.map(x=>{const rel=x.name===p.name?'본인':(x.name===family?.head?.name?'배우자 · 유닛 대표':(family.members.find(m=>m.name===x.name)?.relationship||'가족'));return '<div class="hr-child"><b>'+E(x.name)+'</b><span>'+E(rel)+'</span><small>'+E(x.role||'')+'</small></div>';}).join('');
  const familyHtml=(adultHtml||'')+(kids.length?kids.map(k=>'<div class="hr-child"><b>'+E(k.name)+'</b><span>'+E(k.birth||'출생연도 미입력')+'</span><small>'+E((String(k.resident||'').trim().toUpperCase()==='O'?'미얀마 거주':String(k.resident||'').trim().toUpperCase()==='X'?'해외 거주':k.resident||''))+'</small></div>').join(''):'');
  const unitId=family?family.id:'PERSON:'+p.name;
  const movementHtml='<section class="hr-movement-box"><h4>안식년 이력 <button class="btn light" onclick="hrMovementForm(\''+E(unitId)+'\',\'안식년\')">＋ 등록</button></h4><div id="hrMovement-sabbatical">불러오는 중...</div><h4>임시귀국 이력 <button class="btn light" onclick="hrMovementForm(\''+E(unitId)+'\',\'임시귀국\')">＋ 등록</button></h4><div id="hrMovement-return">불러오는 중...</div><div id="hrMovementForm"></div></section>';
  let modal=document.getElementById('hrPersonModal');
  if(!modal){modal=document.createElement('div');modal.id='hrPersonModal';modal.className='hr-modal';modal.onclick=e=>{if(e.target===modal)hrClosePerson();};document.body.appendChild(modal);}
  const editFields=hrMemberFields(p.headers,'hrEditField',p.v);
- modal.innerHTML='<div class="hr-modal-card hr-member-detail-modal" role="dialog" aria-modal="true" aria-label="회원 상세 정보"><div class="hr-detail-head"><div><small>MEMBER PROFILE</small><h3>'+E(p.name)+'</h3><p>'+E(p.branch)+'</p></div><button class="btn light ops-small-btn" onclick="hrClosePerson()">닫기 ✕</button></div><div id="hrProfileTabs" class="hr-profile-tabs" role="tablist" aria-label="회원 상세 메뉴"><button type="button" id="hrProfileBasicTab" class="ops-tab active" role="tab" aria-selected="true" aria-controls="hrReadPanel" onclick="hrSwitchPersonTab(0)">회원 정보</button><button type="button" id="hrProfileHistoryTab" class="ops-tab" role="tab" aria-selected="false" aria-controls="hrHistoryPanel" onclick="hrSwitchPersonTab(1)">선교 연혁</button></div><section id="hrReadPanel" role="tabpanel" aria-labelledby="hrProfileBasicTab"><div class="hr-detail-section-head"><h4>회원 정보</h4><button class="hr-edit-link" id="hrEditToggle" onclick="hrToggleEdit()"><span>✎</span> 정보 수정</button></div>'+(saved?'<div class="notice ok" role="status">변경사항을 저장했습니다.</div>':'')+'<div class="hr-detail-grid">'+fieldsHtml+'</div><div class="hr-family"><h4>가족 구성원</h4>'+(familyHtml||'<p class="hr-empty">등록된 가족 구성원 정보가 없습니다.</p>')+'</div>'+movementHtml+'</section><section id="hrHistoryPanel" role="tabpanel" aria-labelledby="hrProfileHistoryTab" hidden><div id="hrHistoryContent"></div></section><section id="hrEditPanel" hidden><h4>회원 정보 수정</h4><form class="hr-edit-grid" onsubmit="event.preventDefault();hrSavePerson('+p.rowNumber+')">'+editFields+'<div class="hr-edit-actions"><button type="button" class="btn danger" onclick="hrDeletePerson('+p.rowNumber+')">회원 삭제</button><button type="button" class="btn light" onclick="hrToggleEdit(false)">취소</button><button type="submit" class="btn">변경사항 저장</button></div></form></section></div>';
+ modal.innerHTML='<div class="hr-modal-card hr-member-detail-modal" role="dialog" aria-modal="true" aria-label="회원 상세 정보"><div class="hr-detail-head"><div><small>MEMBER PROFILE</small><h3>'+E(p.name)+'</h3><p>'+E(p.branch)+'</p></div><button class="btn light ops-small-btn" onclick="hrClosePerson()">닫기 ✕</button></div><div id="hrProfileTabs" class="hr-profile-tabs" role="tablist" aria-label="회원 상세 메뉴"><button type="button" id="hrProfileBasicTab" class="ops-tab active" role="tab" aria-selected="true" aria-controls="hrReadPanel" onclick="hrSwitchPersonTab(0)">회원 정보</button><button type="button" id="hrProfileHistoryTab" class="ops-tab" role="tab" aria-selected="false" aria-controls="hrHistoryPanel" onclick="hrSwitchPersonTab(1)">선교 연혁</button></div><section id="hrReadPanel" role="tabpanel" aria-labelledby="hrProfileBasicTab"><div class="hr-detail-section-head"><h4>회원 정보</h4><button class="hr-edit-link" id="hrEditToggle" onclick="hrToggleEdit()"><span>✎</span> 정보 수정</button></div>'+(saved?'<div class="notice ok" role="status">변경사항을 저장했습니다.</div>':'')+'<div class="hr-detail-grid">'+fieldsHtml+'</div><div class="hr-family"><h4>유닛 구성원</h4>'+(familyHtml||'<p class="hr-empty">등록된 유닛 구성원 정보가 없습니다.</p>')+'</div>'+movementHtml+'</section><section id="hrHistoryPanel" role="tabpanel" aria-labelledby="hrProfileHistoryTab" hidden><div id="hrHistoryContent"></div></section><section id="hrEditPanel" hidden><h4>회원 정보 수정</h4><form class="hr-edit-grid" onsubmit="event.preventDefault();hrSavePerson('+p.rowNumber+')">'+editFields+'<div class="hr-edit-actions"><button type="button" class="btn danger" onclick="hrDeletePerson('+p.rowNumber+')">회원 삭제</button><button type="button" class="btn light" onclick="hrToggleEdit(false)">취소</button><button type="submit" class="btn">변경사항 저장</button></div></form></section></div>';
  modal.dataset.unitId=unitId;modal.dataset.memberId=String(p.memberId||'');modal.classList.add('show');modal.scrollTop=0;document.body.style.overflow='hidden';hrLoadMovements(unitId);
  if(saved)modal.querySelector('#hrEditToggle')?.focus({preventScroll:true});
 }
@@ -880,7 +880,7 @@ function hrOpenNewPerson(){
  const headers=HR_STATE.people[0]?.headers||[];if(!headers.length)return;
  const modal=document.getElementById('hrPersonModal')||(()=>{const x=document.createElement('div');x.id='hrPersonModal';x.className='hr-modal';x.onclick=e=>{if(e.target===x)hrClosePerson();};document.body.appendChild(x);return x;})();
  const fields=hrMemberFields(headers,'hrNewField');
- modal.innerHTML='<div class="hr-modal-card hr-member-detail-modal" role="dialog" aria-modal="true"><div class="hr-detail-head"><div><small>NEW MEMBER & FAMILY</small><h3>신규 회원·가족 등록</h3><p>회원 정보를 입력한 뒤 배우자와 자녀 정보를 함께 등록할 수 있습니다.</p></div><button class="btn light ops-small-btn" onclick="hrClosePerson()">닫기 ✕</button></div><form id="hrNewMemberForm" onsubmit="event.preventDefault();hrCreatePerson()"><h4 class="hr-new-section-title">① 회원 정보</h4><div class="hr-edit-grid">'+fields+'</div><div class="hr-new-family-box"><h4 class="hr-new-section-title">② 배우자 정보 <small>(선택)</small></h4><label class="hr-edit-field"><span>배우자 이름</span><input id="hrNewSpouse" type="text" placeholder="배우자 이름"></label><p class="hr-new-hint">배우자가 이미 GMC 회원이면 기존 회원과 가족관계를 연결합니다. 회원이 아니어도 가족 구성원으로 등록할 수 있습니다.</p><h4 class="hr-new-section-title">③ 자녀(MK) 정보 <small>(선택)</small></h4><div id="hrNewChildren"></div><button type="button" class="btn light" onclick="hrAddChildRow()">＋ 자녀 추가</button></div><div class="hr-edit-actions"><button type="button" class="btn light" onclick="hrClosePerson()">취소</button><button type="submit" class="btn">회원·가족 함께 등록</button></div><div id="hrNewMemberMsg"></div></form></div>';
+ modal.innerHTML='<div class="hr-modal-card hr-member-detail-modal" role="dialog" aria-modal="true"><div class="hr-detail-head"><div><small>NEW MEMBER & FAMILY</small><h3>신규 회원·가족 등록</h3><p>회원 정보를 입력한 뒤 배우자와 자녀 정보를 함께 등록할 수 있습니다.</p></div><button class="btn light ops-small-btn" onclick="hrClosePerson()">닫기 ✕</button></div><form id="hrNewMemberForm" onsubmit="event.preventDefault();hrCreatePerson()"><h4 class="hr-new-section-title">① 회원 정보</h4><div class="hr-edit-grid">'+fields+'</div><div class="hr-new-family-box"><h4 class="hr-new-section-title">② 배우자 정보 <small>(선택)</small></h4><label class="hr-edit-field"><span>배우자 이름</span><input id="hrNewSpouse" type="text" placeholder="배우자 이름"></label><p class="hr-new-hint">배우자가 이미 GMC 회원이면 기존 회원과 가족관계를 연결합니다. 회원이 아니어도 유닛 구성원으로 등록할 수 있습니다.</p><h4 class="hr-new-section-title">③ 자녀(MK) 정보 <small>(선택)</small></h4><div id="hrNewChildren"></div><button type="button" class="btn light" onclick="hrAddChildRow()">＋ 자녀 추가</button></div><div class="hr-edit-actions"><button type="button" class="btn light" onclick="hrClosePerson()">취소</button><button type="submit" class="btn">회원·가족 함께 등록</button></div><div id="hrNewMemberMsg"></div></form></div>';
  hrAddChildRow();modal.classList.add('show');document.body.style.overflow='hidden';
 }
 function hrAddChildRow(){
@@ -926,25 +926,44 @@ function hrRenderList(resultsOnly=false){
  let people=all.filter(p=>(branch==='전체'||p.branch===branch)&&(role==='전체'||p.role===role)&&(!q||hrNorm([p.name,p.branch,p.role,p.place,p.major,p.start].join(' ')).includes(q)));
  const sorters={'name-asc':(a,b)=>a.name.localeCompare(b.name,'ko'),'name-desc':(a,b)=>b.name.localeCompare(a.name,'ko'),'start-asc':(a,b)=>hrDateSort(a.start)-hrDateSort(b.start),'start-desc':(a,b)=>hrDateSort(b.start)-hrDateSort(a.start),'branch':(a,b)=>a.branch.localeCompare(b.branch,'ko')||a.name.localeCompare(b.name,'ko')};
  people.sort(sorters[HR_STATE.sort]||sorters['name-asc']);
- const modes=['전체','지부별','가정별'],modeBtns=modes.map(x=>'<button class="hr-mode '+(HR_STATE.mode===x?'active':'')+'" onclick="hrSetMode(\''+x+'\')">'+x+'</button>').join('')+'<button type="button" class="hr-mode" onclick="opsOpenTab(\'MK 명단\')">MK 명단</button>';
- const open=p=>'hrOpenPerson(\''+E(p.name).replace(/\\'/g,'&#039;')+'\')';
- const table=rows=>'<div class="hr-table-wrap"><table class="hr-member-table"><thead><tr><th>회원 이름</th><th>소속 지부</th><th>직책</th><th>사역시작일</th><th>주요사역</th><th></th></tr></thead><tbody>'+rows.map(p=>'<tr onclick="'+open(p)+'"><td data-label="회원 이름"><strong>'+E(p.name)+'</strong></td><td data-label="소속 지부">'+E(p.branch)+'</td><td data-label="직책"><span class="hr-role-pill">'+E(p.role||'직책 미입력')+'</span></td><td data-label="사역시작일" class="hr-muted">'+E(p.start||'—')+'</td><td data-label="주요사역" class="hr-muted hr-major-cell">'+E(p.major||'—')+'</td><td class="hr-detail-link">상세 정보 보기　›</td></tr>').join('')+'</tbody></table></div>';
- let html='';
- if(HR_STATE.mode==='가정별'){
+ const modes=['전체','지부별','유닛별'],modeBtns=modes.map(x=>'<button class="hr-mode '+(HR_STATE.mode===x?'active':'')+'" onclick="hrSetMode(\''+x+'\')">'+x+'</button>').join('')+'<button type="button" class="hr-mode" onclick="opsOpenTab(\'MK 명단\')">MK 명단</button>';
+ const open=p=>'hrOpenPerson('+E(JSON.stringify(p.name))+')';
+ const filtered=!!q||branch!=='전체'||role!=='전체';
+ const table=rows=>`<div class="directory">
+  <div class="dir-head"><span>이름</span><span>지부</span><span>직책</span><span>사역 시작일</span><span>주요 사역</span></div>
+  ${rows.map(p=>`<button type="button" class="dir-row" onclick="${open(p)}">
+   <b>${E(p.name)}</b><span class="dir-branch">${E(p.branch||'미분류')}</span>
+   <span class="dir-role">${E(p.role||'—')}</span>
+   <span class="dir-date"><span>사역 시작 </span>${E(p.start||'—')}</span>
+   <span class="dir-work" title="${E(p.major)}">${E(p.major||'—')}</span>
+   <span class="dir-arrow" aria-hidden="true">›</span></button>`).join('')}
+ </div>`;
+ let html='',total=people.length+'명';
+ if(HR_STATE.mode==='유닛별'){
   const familySorter=sorters[HR_STATE.sort]||sorters['name-asc'];
-  const groups=hrFamilyGroups().filter(g=>g.members.some(m=>people.some(p=>p.name===m.name)));
+  const byName=new Map(all.map(p=>[p.name,p])),matches=new Set(people.map(p=>p.name));
+  const groups=[],linked=new Set();
+  for(const g of hrFamilyGroups()){
+   const members=g.members.filter(m=>byName.has(m.name));
+   members.forEach(m=>linked.add(m.name));
+   if(!members.some(m=>matches.has(m.name)))continue;
+   const head=members.find(m=>m.isHead)||members[0];
+   groups.push({head,members:[head,...members.filter(m=>m!==head)]});
+  }
+  for(const p of people)if(!linked.has(p.name))groups.push({head:p,members:[p],unlinked:true});
+  total=groups.length+'유닛';
   groups.sort((a,b)=>{const ah=all.find(p=>p.name===a.head.name),bh=all.find(p=>p.name===b.head.name);if(!ah)return 1;if(!bh)return -1;return familySorter(ah,bh);});
-  html=groups.map(g=>{const head=all.find(p=>p.name===g.head.name);if(!head)return '';const mkCount=HR_STATE.mk.filter(k=>{const parents=String(k.parent||'').split(/[,，、/&+·\n]+/).map(hrNorm).filter(Boolean);return parents.length>0&&g.members.some(m=>parents.includes(hrNorm(m.name)));}).length;return '<button class="hr-person-row hr-family-row" onclick="'+open(head)+'"><span><b>'+E(head.name)+'</b><small>'+E(head.branch)+' · '+g.members.length+'명 회원 · '+mkCount+'명 MK</small></span><span class="hr-detail-link">상세 보기　›</span></button>';}).join('');
+  html=groups.map(g=>{const head=all.find(p=>p.name===g.head.name);if(!head)return '';const mkCount=HR_STATE.mk.filter(k=>{const parents=String(k.parent||'').split(/[,，、/&+·\n]+/).map(hrNorm).filter(Boolean);return parents.length>0&&g.members.some(m=>parents.includes(hrNorm(m.name)));}).length;return '<button class="hr-person-row hr-family-row" onclick="'+open(head)+'"><span><b>'+g.members.map(m=>E(m.name)).join(' · ')+'</b><small>'+E(head.branch)+(g.unlinked?' · 미연결':'')+' · '+g.members.length+'명 · MK '+mkCount+'명</small></span><span class="hr-detail-link">›</span></button>';}).join('');
  }else if(HR_STATE.mode==='지부별'){
   const grouped=new Map();people.forEach(p=>{if(!grouped.has(p.branch))grouped.set(p.branch,[]);grouped.get(p.branch).push(p);});
-  html=Array.from(grouped.entries()).sort((x,y)=>x[0].localeCompare(y[0],'ko')).map(([br,members])=>'<details class="hr-branch-table-group" data-hr-branch="'+E(br)+'"'+((q||branch!=='전체'||role!=='전체'||branchOpen.get(br)!==false)?' open':'')+'><summary class="hr-branch-table-title"><span class="hr-branch-title-main"><b>'+E(br)+'</b><small>지부원 명단</small></span><span class="hr-branch-title-meta"><strong>'+members.length+'</strong><small>명</small><i aria-hidden="true">⌄</i></span></summary><div class="hr-branch-members">'+table(members)+'</div></details>').join('');
+  html=Array.from(grouped.entries()).sort((x,y)=>x[0].localeCompare(y[0],'ko')).map(([br,members])=>'<details class="hr-branch-table-group" data-hr-branch="'+E(br)+'"'+((filtered||(!resultsOnly&&branchOpen.get(br)===true))?' open':'')+'><summary class="hr-branch-table-title"><span class="hr-branch-title-main"><b>'+E(br)+'</b><small>지부원 명단</small></span><span class="hr-branch-title-meta"><strong>'+members.length+'</strong><small>명</small><i aria-hidden="true">⌄</i></span></summary><div class="hr-branch-members">'+table(members)+'</div></details>').join('');
  }else html=table(people);
  const resultHtml=people.length&&html?html:'<div class="hr-empty">검색 조건에 맞는 회원이 없습니다.</div>';
  const results=host.querySelector('#hrResults'),count=host.querySelector('#hrResultCount');
- if(resultsOnly&&results&&count){count.innerHTML=people.length+' <span>검색 결과</span>';results.innerHTML=resultHtml;return;}
+ if(resultsOnly&&results&&count){count.innerHTML=(filtered?'검색 결과 ':'전체 ')+total;results.innerHTML=resultHtml;return;}
  const branches=[...new Set([...all.map(p=>p.branch),branch])].filter(x=>x&&x!=='전체');
  const roles=[...new Set([...all.map(p=>p.role),role])].filter(x=>x&&x!=='전체');
- host.innerHTML='<div class="hr-list-toolbar"><div class="hr-mode-switch">'+modeBtns+'</div><div class="hr-filter-row"><input type="search" value="'+E(HR_STATE.query)+'" placeholder="이름·지부·직책·사역지역 검색" oninput="hrSetQuery(this.value)" oncompositionend="hrSetQuery(this.value)"><select aria-label="지부 필터" onchange="hrSetBranch(this.value)"><option value="전체" '+(branch==='전체'?'selected':'')+'>전체 지부</option>'+branches.map(x=>'<option value="'+E(x)+'" '+(x===branch?'selected':'')+'>'+E(x)+'</option>').join('')+'</select><select aria-label="직책 필터" onchange="hrSetRole(this.value)"><option value="전체" '+(role==='전체'?'selected':'')+'>전체 직책</option>'+roles.map(x=>'<option value="'+E(x)+'" '+(x===role?'selected':'')+'>'+E(x)+'</option>').join('')+'</select></div></div><div class="hr-result-toolbar"><div class="hr-list-count" id="hrResultCount" role="status">'+people.length+' <span>검색 결과</span></div><div class="hr-result-actions"><select aria-label="회원 정렬" onchange="hrSetSort(this.value)"><option value="name-asc" '+(HR_STATE.sort==='name-asc'?'selected':'')+'>이름순</option><option value="name-desc" '+(HR_STATE.sort==='name-desc'?'selected':'')+'>이름 역순</option><option value="start-asc" '+(HR_STATE.sort==='start-asc'?'selected':'')+'>사역시작일 빠른순</option><option value="start-desc" '+(HR_STATE.sort==='start-desc'?'selected':'')+'>사역시작일 최근순</option><option value="branch" '+(HR_STATE.sort==='branch'?'selected':'')+'>지부순</option></select><button class="btn light" onclick="hrFamilyManager()">가족관계 관리</button><button class="btn" onclick="hrOpenNewPerson()">＋ 회원 추가</button>'+'</div></div><div id="hrResults">'+resultHtml+'</div>';
+ host.innerHTML='<div class="dir-top"><h3>회원관리</h3><button class="btn light" onclick="hrFamilyManager()">유닛 관리</button><button class="btn" onclick="hrOpenNewPerson()">＋ 회원 추가</button></div><div class="hr-list-toolbar"><div class="hr-mode-switch">'+modeBtns+'</div><div class="hr-filter-row"><input type="search" value="'+E(HR_STATE.query)+'" aria-label="회원 검색" placeholder="이름, 지부, 직책, 사역 검색" oninput="hrSetQuery(this.value)" oncompositionend="hrSetQuery(this.value)"><select aria-label="지부 필터" onchange="hrSetBranch(this.value)"><option value="전체" '+(branch==='전체'?'selected':'')+'>전체 지부</option>'+branches.map(x=>'<option value="'+E(x)+'" '+(x===branch?'selected':'')+'>'+E(x)+'</option>').join('')+'</select><select aria-label="직책 필터" onchange="hrSetRole(this.value)"><option value="전체" '+(role==='전체'?'selected':'')+'>전체 직책</option>'+roles.map(x=>'<option value="'+E(x)+'" '+(x===role?'selected':'')+'>'+E(x)+'</option>').join('')+'</select></div></div><div class="hr-result-toolbar"><div class="hr-list-count" id="hrResultCount" role="status">'+(filtered?'검색 결과 ':'전체 ')+total+'</div><div class="hr-result-actions"><select aria-label="회원 정렬" onchange="hrSetSort(this.value)"><option value="name-asc" '+(HR_STATE.sort==='name-asc'?'selected':'')+'>이름순</option><option value="name-desc" '+(HR_STATE.sort==='name-desc'?'selected':'')+'>이름 역순</option><option value="start-asc" '+(HR_STATE.sort==='start-asc'?'selected':'')+'>사역시작일 빠른순</option><option value="start-desc" '+(HR_STATE.sort==='start-desc'?'selected':'')+'>사역시작일 최근순</option><option value="branch" '+(HR_STATE.sort==='branch'?'selected':'')+'>지부순</option></select></div></div><div id="hrResults">'+resultHtml+'</div>';
 }
 function hrDateSort(v){const t=Date.parse(String(v||'').replace(/[.년]/g,'-').replace(/월|일/g,'').replace(/\s+/g,''));return Number.isFinite(t)?t:9999999999999;}
 
@@ -955,19 +974,19 @@ async function hrAutoBuildFamilies(){
   const result=await A('hrAutoBuildFamilies',[T]);
   const check=await A('hrGetFamilies',[T]);HR_STATE.families=check.records||[];
   hrFamilyManager();
-  const msg=document.createElement('div');msg.className='notice';msg.style.marginTop='12px';msg.textContent='자동 등록 완료: '+result.families+'가정 · '+result.members+'명'+(result.unassigned?.length?' · 미연결 '+result.unassigned.join(', '):'');
+  const msg=document.createElement('div');msg.className='notice';msg.style.marginTop='12px';msg.textContent='자동 등록 완료: '+result.families+'유닛 · '+result.members+'명'+(result.unassigned?.length?' · 미연결 '+result.unassigned.join(', '):'');
   host=document.getElementById('hrList');if(host)host.appendChild(msg);
  }catch(e){hrFamilyManager();const msg=document.createElement('div');msg.className='notice error';msg.style.marginTop='12px';msg.textContent=e.message;const target=document.getElementById('hrList');if(target)target.appendChild(msg);}
 }
 async function hrRepairFamilyGroups(){
- if(!confirm('MK 명단의 부모 정보를 기준으로 서로 다른 가족 그룹에 등록된 부부를 하나로 합칠까요? 기존 대표자와 자녀 정보는 유지하며, 누락된 배우자 회원도 회원명단에 있을 경우 추가합니다.'))return;
+ if(!confirm('MK 명단의 부모 정보를 기준으로 서로 다른 유닛에 등록된 부부를 하나로 합칠까요? 기존 대표자와 자녀 정보는 유지하며, 누락된 배우자 회원도 회원명단에 있을 경우 추가합니다.'))return;
  const host=document.getElementById('hrList');if(host)host.innerHTML='<div class="notice">부부 관계를 확인하고 가족 정보를 보정하고 있습니다.</div>';
  try{
   const result=await A('hrRepairFamilyGroups',[T]);
   const check=await A('hrGetFamilies',[T]);HR_STATE.families=check.records||[];
   hrFamilyManager();
   const msg=document.createElement('div');msg.className='notice ok';msg.style.marginTop='12px';
-  msg.textContent='가족 관계 보정 완료: 부부 그룹 '+result.merged+'건 통합 · 배우자 '+result.added+'명 추가 · 전체 '+result.families+'가정';
+  msg.textContent='가족 관계 보정 완료: 부부 그룹 '+result.merged+'건 통합 · 배우자 '+result.added+'명 추가 · 전체 '+result.families+'유닛';
   const target=document.getElementById('hrList');if(target)target.appendChild(msg);
  }catch(e){
   hrFamilyManager();const msg=document.createElement('div');msg.className='notice error';msg.style.marginTop='12px';msg.textContent=e.message;
@@ -976,19 +995,19 @@ async function hrRepairFamilyGroups(){
 }
 function hrFamilyManager(){
  const groups=hrFamilyGroups(),host=document.getElementById('hrList');if(!host)return;
- host.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0"><h3 style="margin:0">가족 관리</h3><button class="btn light" onclick="hrRenderList()">목록으로</button></div><div class="panel"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="hrAutoBuildFamilies()">기존 명단으로 가족 자동 등록</button><button class="btn light" onclick="hrRepairFamilyGroups()">부부 관계 자동 보정</button><button class="btn light" onclick="hrEditFamily()">＋ 가족 만들기</button></div><div style="margin-top:14px">'+(groups.map(g=>'<div class="hr-person-row"><span><b>'+E(g.head.name)+'</b><small>'+E(g.members.map(m=>m.name+' · '+m.relationship).join(', '))+'</small></span><span><button class="btn light" onclick="hrEditFamily(\''+E(g.id)+'\')">수정</button> <button class="btn danger" onclick="hrDeleteFamily(\''+E(g.id)+'\')">삭제</button></span></div>').join('')||'<div class="hr-empty">등록된 가족이 없습니다.</div>')+'</div></div>';
+ host.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0"><h3 style="margin:0">유닛 관리</h3><button class="btn light" onclick="hrRenderList()">목록으로</button></div><div class="panel"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="hrAutoBuildFamilies()">기존 명단으로 유닛 자동 등록</button><button class="btn light" onclick="hrRepairFamilyGroups()">부부 관계 자동 보정</button><button class="btn light" onclick="hrEditFamily()">＋ 유닛 만들기</button></div><div style="margin-top:14px">'+(groups.map(g=>'<div class="hr-person-row"><span><b>'+E(g.head.name)+'</b><small>'+E(g.members.map(m=>m.name+' · '+m.relationship).join(', '))+'</small></span><span><button class="btn light" onclick="hrEditFamily(\''+E(g.id)+'\')">수정</button> <button class="btn danger" onclick="hrDeleteFamily(\''+E(g.id)+'\')">삭제</button></span></div>').join('')||'<div class="hr-empty">등록된 유닛이 없습니다.</div>')+'</div></div>';
 }
 function hrEditFamily(id){
  const existing=hrFamilyGroups().find(g=>g.id===id),current=existing?.members||[];
  const host=document.getElementById('hrList');if(!host)return;
  const rels=['본인','배우자','자녀','부모','형제자매','기타'];
- host.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0"><h3 style="margin:0">'+(id?'가족 수정':'가족 만들기')+'</h3><button class="btn light" onclick="hrFamilyManager()">취소</button></div><div class="panel"><p class="meta">가족으로 연결할 회원을 선택하고 관계와 대표자를 지정하세요.</p><div id="hrFamilyMembers">'+HR_STATE.people.map(p=>{const m=current.find(x=>x.name===p.name),checked=!!m;return '<div style="display:grid;grid-template-columns:24px minmax(90px,1fr) minmax(100px,140px) auto;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid #edf0f2"><input type="checkbox" data-family-name="'+E(p.name)+'" '+(checked?'checked':'')+'><span><b>'+E(p.name)+'</b><small style="display:block;color:#7b8791">'+E(p.branch)+'</small></span><select data-family-rel="'+E(p.name)+'">'+rels.map(r=>'<option '+((m?.relationship||'기타')===r?'selected':'')+'>'+r+'</option>').join('')+'</select><label style="font-size:12px;white-space:nowrap"><input type="radio" name="hrFamilyHead" value="'+E(p.name)+'" '+(m?.isHead?'checked':'')+'> 대표</label></div>';}).join('')+'</div><div style="display:flex;gap:8px;margin-top:18px"><button class="btn" onclick="hrSaveFamilyEdit(\''+(id||'')+'\')">저장</button><button class="btn light" onclick="hrFamilyManager()">취소</button></div><div id="hrFamilyMsg"></div></div>';
+ host.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0"><h3 style="margin:0">'+(id?'유닛 수정':'유닛 만들기')+'</h3><button class="btn light" onclick="hrFamilyManager()">취소</button></div><div class="panel"><p class="meta">가족으로 연결할 회원을 선택하고 관계와 대표자를 지정하세요.</p><div id="hrFamilyMembers">'+HR_STATE.people.map(p=>{const m=current.find(x=>x.name===p.name),checked=!!m;return '<div style="display:grid;grid-template-columns:24px minmax(90px,1fr) minmax(100px,140px) auto;gap:8px;align-items:center;padding:9px 0;border-bottom:1px solid #edf0f2"><input type="checkbox" data-family-name="'+E(p.name)+'" '+(checked?'checked':'')+'><span><b>'+E(p.name)+'</b><small style="display:block;color:#7b8791">'+E(p.branch)+'</small></span><select data-family-rel="'+E(p.name)+'">'+rels.map(r=>'<option '+((m?.relationship||'기타')===r?'selected':'')+'>'+r+'</option>').join('')+'</select><label style="font-size:12px;white-space:nowrap"><input type="radio" name="hrFamilyHead" value="'+E(p.name)+'" '+(m?.isHead?'checked':'')+'> 대표</label></div>';}).join('')+'</div><div style="display:flex;gap:8px;margin-top:18px"><button class="btn" onclick="hrSaveFamilyEdit(\''+(id||'')+'\')">저장</button><button class="btn light" onclick="hrFamilyManager()">취소</button></div><div id="hrFamilyMsg"></div></div>';
 }
 async function hrSaveFamilyEdit(id){
  const selected=[...document.querySelectorAll('#hrFamilyMembers input[type=checkbox]:checked')];
- if(!selected.length){alert('가족 구성원을 한 명 이상 선택하세요.');return;}
+ if(!selected.length){alert('유닛 구성원을 한 명 이상 선택하세요.');return;}
  const head=document.querySelector('input[name="hrFamilyHead"]:checked')?.value;
- if(!head||!selected.some(x=>x.dataset.familyName===head)){alert('선택한 가족 중 대표자를 지정하세요.');return;}
+ if(!head||!selected.some(x=>x.dataset.familyName===head)){alert('선택한 구성원 중 대표자를 지정하세요.');return;}
  const familyId=id||('F'+Date.now());
  const selectedNames=selected.map(el=>el.dataset.familyName);
  // 가족 ID에 연결된 이력이 있는 구성원을 이동·제외하면 이력이 고아 데이터가 되므로 먼저 차단합니다.
@@ -996,19 +1015,19 @@ async function hrSaveFamilyEdit(id){
  try{
   for(const affectedId of affectedIds){
    const history=await hrGetMovementItems(affectedId,true);
-   if(history.length){alert('선택한 구성원 중 안식년·임시귀국 이력이 연결된 가족이 있습니다. 이력 보존을 위해 가족 구성원 이동 또는 제외를 중단했습니다. 먼저 이력 이전 방식을 정해야 합니다.');return;}
+   if(history.length){alert('선택한 구성원 중 안식년·임시귀국 이력이 연결된 가족이 있습니다. 이력 보존을 위해 유닛 구성원 이동 또는 제외를 중단했습니다. 먼저 이력 이전 방식을 정해야 합니다.');return;}
   }
-  // 한 회원은 한 가족 그룹에만 속하도록 기존 소속을 먼저 정리합니다.
+  // 한 회원은 한 유닛에만 속하도록 기존 소속을 먼저 정리합니다.
   const next=HR_STATE.families.filter(x=>x.familyId!==familyId&&!selectedNames.includes(x.name));
   selected.forEach(el=>{const name=el.dataset.familyName;next.push({familyId,name,relationship:document.querySelector('[data-family-rel="'+CSS.escape(name)+'"]').value,isHead:name===head});});
   await A('hrSaveFamilies',[T,next]);const check=await A('hrGetFamilies',[T]);HR_STATE.families=check.records||[];hrFamilyManager();
  }catch(e){const m=document.getElementById('hrFamilyMsg');if(m)m.innerHTML='<div class="notice error">'+E(e.message)+'</div>';}
 }
 async function hrDeleteFamily(id){
- if(!confirm('이 가족 그룹을 삭제할까요? 회원명부의 원본 정보는 변경되지 않습니다. 연결된 안식년·임시귀국 이력이 있으면 삭제를 막습니다.'))return;
+ if(!confirm('이 유닛을 삭제할까요? 회원명부의 원본 정보는 변경되지 않습니다. 연결된 안식년·임시귀국 이력이 있으면 삭제를 막습니다.'))return;
  try{
   const history=await hrGetMovementItems(id,true);
-  if(history.length){alert('이 가족에는 안식년·임시귀국 이력이 '+history.length+'건 연결되어 있습니다. 이력을 보존하기 위해 가족 삭제를 중단했습니다. 먼저 이력 이전 방식을 정해야 합니다.');return;}
+  if(history.length){alert('이 유닛에는 안식년·임시귀국 이력이 '+history.length+'건 연결되어 있습니다. 이력을 보존하기 위해 유닛 삭제를 중단했습니다. 먼저 이력 이전 방식을 정해야 합니다.');return;}
   const next=HR_STATE.families.filter(x=>x.familyId!==id);
   await A('hrSaveFamilies',[T,next]);const check=await A('hrGetFamilies',[T]);HR_STATE.families=check.records||[];hrFamilyManager();
  }catch(e){alert('이력 확인 또는 가족 삭제에 실패했습니다. 데이터 보호를 위해 삭제하지 않았습니다: '+e.message);}
@@ -1047,7 +1066,7 @@ async function opsRenderHR(){
   HR_STATE.mkHeaders=mk.headers||[];HR_STATE.mk=mk.records.map(x=>({parent:x.values[pi]||'',name:x.values[mi]||'',birth:x.values[yi]||'',resident:x.values[ri2]||''})).filter(x=>x.name);
   HR_STATE.families=overview.families||[];
   HR_STATE.mode='전체';HR_STATE.branch='전체';HR_STATE.role='전체';HR_STATE.query='';HR_STATE.selected=null;
-  content.innerHTML='<div class="ops-overview-head"><div><h3>회원관리 리스트</h3><p>회원 및 가족 정보를 관리합니다.</p></div></div><div id="hrList"></div>';
+  content.innerHTML='<div id="hrList"></div>';
   hrRenderList();
  }catch(e){content.innerHTML='<div class="panel ops-error"><h3>인사정보를 불러오지 못했습니다.</h3><p>'+E(e.message)+'</p><button class="btn light" onclick="opsRenderHR()">다시 시도</button></div>';}
 }
@@ -1102,7 +1121,7 @@ async function opsRenderOrganization(){
   const mapPlaces=[{name:'양곤',lat:16.8661,lon:96.1951},{name:'네피도',lat:19.7633,lon:96.0785},{name:'따웅우',lat:18.9429,lon:96.4341},{name:'만달레이',lat:21.9588,lon:96.0891},{name:'뻐떼인',lat:16.7792,lon:94.7321},{name:'국경지역',lat:16.6892,lon:98.5089}];
   const mapPoints=mapPlaces.map(p=>({...p,count:regionUnits.get(p.name)||0})).filter(p=>p.count>0);
   const mapSvg='<div class="org-region-map"><div id="orgRegionLeaflet" role="application" aria-label="미얀마 지역별 유닛 분포 지도"></div></div>';
-  const summaryHtml='<section class="org-summary"><div class="org-summary-head"><div><small>GMC ORGANIZATION SUMMARY</small><h3>선교부 현황 요약</h3></div><span>실시간 등록 데이터 기준</span></div><div class="org-summary-kpis"><article><small>전체 회원</small><strong>'+mr.filter(r=>String(r.values[summaryMemberNameIndex]||'').trim()).length+'</strong><span>명</span></article><article><small>전체 유닛</small><strong>'+units.length+'</strong><span>가정</span></article><article><small>전체 MK</small><strong>'+mkCount+'</strong><span>명</span><div class="org-mk-breakdown"><span>미얀마 거주 <b>'+mkResidence.myanmar+'</b></span><span>해외 <b>'+mkResidence.overseas+'</b></span>'+(mkResidence.unknown?'<span>미기재 <b>'+mkResidence.unknown+'</b></span>':'')+'</div></article><article><small>현재 안식년</small><strong>'+activeSabbaticals.length+'</strong><span>가정</span></article></div><div class="org-summary-bottom"><section><h4>지역별 유닛 현황</h4>'+(regionSummary.length?'<div class="org-region-list">'+regionSummary.map(([name,count])=>'<div><span>'+E(name)+(name==='미분류'&&unclassifiedUnits.length?' · '+unclassifiedUnits.map(u=>E(u.head.name)).join(', '):'')+'</span><b>'+count+' 유닛</b></div>').join('')+'</div>'+mapSvg:'<p>지역 정보가 등록되어 있지 않습니다.</p>')+'</section><section><h4>현재 안식년 중인 선교사</h4>'+(activeSabbaticals.length?'<div class="org-sabbatical-list">'+activeSabbaticals.sort((a,b)=>String(a.endDate).localeCompare(String(b.endDate))).map(x=>'<div><b>'+E(x.unit.head.name)+'</b><span>'+E(x.startDate)+' ~ '+E(x.endDate)+'까지</span></div>').join('')+'</div>':'<p>현재 안식년 중인 유닛이 없습니다.</p>')+'</section></div></section>';
+  const summaryHtml='<section class="org-summary"><div class="org-summary-head"><div><small>GMC ORGANIZATION SUMMARY</small><h3>선교부 현황 요약</h3></div><span>실시간 등록 데이터 기준</span></div><div class="org-summary-kpis"><article><small>전체 회원</small><strong>'+mr.filter(r=>String(r.values[summaryMemberNameIndex]||'').trim()).length+'</strong><span>명</span></article><article><small>전체 유닛</small><strong>'+units.length+'</strong><span>유닛</span></article><article><small>전체 MK</small><strong>'+mkCount+'</strong><span>명</span><div class="org-mk-breakdown"><span>미얀마 거주 <b>'+mkResidence.myanmar+'</b></span><span>해외 <b>'+mkResidence.overseas+'</b></span>'+(mkResidence.unknown?'<span>미기재 <b>'+mkResidence.unknown+'</b></span>':'')+'</div></article><article><small>현재 안식년</small><strong>'+activeSabbaticals.length+'</strong><span>유닛</span></article></div><div class="org-summary-bottom"><section><h4>지역별 유닛 현황</h4>'+(regionSummary.length?'<div class="org-region-list">'+regionSummary.map(([name,count])=>'<div><span>'+E(name)+(name==='미분류'&&unclassifiedUnits.length?' · '+unclassifiedUnits.map(u=>E(u.head.name)).join(', '):'')+'</span><b>'+count+' 유닛</b></div>').join('')+'</div>'+mapSvg:'<p>지역 정보가 등록되어 있지 않습니다.</p>')+'</section><section><h4>현재 안식년 중인 선교사</h4>'+(activeSabbaticals.length?'<div class="org-sabbatical-list">'+activeSabbaticals.sort((a,b)=>String(a.endDate).localeCompare(String(b.endDate))).map(x=>'<div><b>'+E(x.unit.head.name)+'</b><span>'+E(x.startDate)+' ~ '+E(x.endDate)+'까지</span></div>').join('')+'</div>':'<p>현재 안식년 중인 유닛이 없습니다.</p>')+'</section></div></section>';
   const memberBranchIndex=hrBranchIndex(mh);
   const memberRoleIndex=mh.findIndex(h=>/GMC.*직책|직책/.test(String(h||'')));
   const branchMembers=new Map();

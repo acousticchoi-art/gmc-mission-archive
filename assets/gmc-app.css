@@ -2739,3 +2739,57 @@ html body #app > .container.ops-page .ops-table-wrap {
 .hr-history-original{padding-top:10px;border-top:1px solid #e8edf1}
 .hr-history-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.8;color:#263b4c;background:#f7f9fa;border:1px solid #e8edf1;border-radius:8px;padding:16px}
 @media(max-width:650px){.hr-history-text{font-size:13px;padding:12px}.hr-profile-tabs{margin:8px 0 12px}}
+
+/* Member directory */
+#hrList{container-type:inline-size}
+#hrList .dir-top{display:flex;align-items:center;gap:8px;margin:10px 0}
+#hrList .dir-top h3{margin:0 auto 0 0;font-size:19px;color:#17344f}
+#hrList .dir-top .btn{width:auto;min-height:38px;padding:0 13px;font-size:13px}
+#hrList .hr-mode-switch{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));max-width:430px;width:100%;margin:0 0 10px}
+#hrList .hr-mode{margin:0;min-width:0;padding:8px 2px;white-space:nowrap}
+#hrList .hr-mode.active{background:#204764;color:white}
+#hrList .hr-filter-row{grid-template-columns:2fr 1fr 1fr}
+#hrList .hr-result-toolbar{flex-direction:row;align-items:center;justify-content:space-between;margin:10px 0;padding:0;border:0}
+#hrList .hr-result-actions{display:block;width:auto}
+#hrList .hr-result-actions select{width:158px;height:38px}
+#hrResultCount{font-size:14px;color:#234461;font-weight:700;width:auto}
+#hrList .hr-branch-table-title{min-height:56px;padding:10px 15px}
+#hrList .hr-branch-table-group{margin:8px 0}
+#hrList .hr-branch-title-main small{display:none}
+#hrList .hr-branch-members{padding:0}
+.directory{border:1px solid #dce5eb;border-radius:10px;overflow:hidden;background:#fff}
+.hr-branch-members .directory{border:0;border-radius:0}
+#hrList .dir-row,.dir-head{display:grid;grid-template-columns:1fr .9fr 1.2fr 1.25fr 2fr 14px;align-items:center;gap:10px;padding:13px 16px;text-align:left;width:100%;margin:0;border:0;border-radius:0;box-shadow:none;line-height:1.5;font-size:14px;white-space:normal;overflow-wrap:anywhere}
+#hrList .dir-row{background:white;color:#334f64;border-top:1px solid #e6ecf0;font-weight:400;cursor:pointer}
+#hrList .dir-row:hover,#hrList .dir-row:focus-visible{background:#eff7fb;outline-offset:-3px}
+.dir-head{background:#f2f6f9;color:#496175;font-weight:700;font-size:13px;padding-block:10px}
+.dir-row b{color:#163653;font-size:16px}
+.dir-date{font-variant-numeric:tabular-nums;color:#506779;font-size:13px}
+.dir-date span{display:none}
+.dir-arrow{font-size:20px;color:#607d91;line-height:1}
+.dir-work{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#hrList .hr-family-row b{overflow-wrap:anywhere;white-space:normal}
+@container(max-width:720px){
+ #hrList .hr-filter-row{grid-template-columns:1fr 1fr}
+ #hrList .hr-filter-row input{grid-column:1/-1;font-size:16px}
+ #hrList .dir-top{gap:5px}
+ #hrList .dir-top h3{font-size:16px}
+ #hrList .dir-top .btn{font-size:12px;padding:0 7px}
+ #hrList .hr-mode-switch{max-width:none}
+ #hrList .hr-mode{font-size:12px}
+ .dir-head{display:none}
+ #hrList .dir-row{grid-template-columns:auto minmax(0,1fr) fit-content(33%) 12px;grid-template-areas:"name branch role arrow" "work work work arrow" "date date date arrow";gap:3px 9px;padding:12px;font-size:13px}
+ #hrList .dir-row:first-of-type{border-top:0}
+ .dir-row b{grid-area:name;max-width:35cqw}
+ .dir-branch{grid-area:branch;color:#276381;font-weight:600}
+ .dir-arrow{grid-area:arrow}
+ .dir-role{grid-area:role;color:#506779;text-align:right}
+ .dir-work{grid-area:work}
+ .dir-date{grid-area:date;font-size:12px}
+ .dir-date span{display:inline}
+}
+@container(max-width:310px){
+ #hrList .dir-top{flex-wrap:wrap}
+ #hrList .dir-top h3{width:100%}
+ #hrList .hr-result-actions select{min-width:0;width:125px;font-size:12px}
+}
