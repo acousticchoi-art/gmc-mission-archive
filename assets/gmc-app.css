@@ -2806,3 +2806,17 @@ html body #app > .container.ops-page .ops-table-wrap {
  .dir-unit-names{gap:4px 15px}
  #hrList .dir-unit-names button{flex-direction:column;font-size:15px;padding:4px 0}
 }
+
+#hrList .hr-result-actions{display:flex!important;align-items:center;gap:8px;flex-wrap:nowrap}
+#hrList #hrResetFilters{padding:6px 8px;border:0;border-radius:6px;background:#edf3f7;color:#234461;font-size:13px;min-height:36px;white-space:nowrap;cursor:pointer}
+#hrList #hrResetFilters[hidden]{display:none}
+#hrList .dir-unit-names .dir-match b{background:#dff1fb;border-radius:4px;color:#124c6b}
+#hrList .hr-filter-row select,#hrList .hr-result-actions select{min-width:0;text-overflow:ellipsis}
+@container(max-width:480px){
+ #hrList .hr-result-actions select{width:116px;padding-left:8px;padding-right:27px;font-size:12px}
+ #hrList .hr-result-actions{gap:4px}
+ #hrList .hr-result-toolbar{gap:6px;flex-wrap:wrap}
+ #hrList #hrResultCount{font-size:12px}
+ #hrList .hr-result-actions{margin-left:auto}
+}
+@container(max-width:340px){#hrList .hr-result-actions select{width:101px}#hrList #hrResetFilters{padding:5px;font-size:12px}}
