@@ -793,8 +793,27 @@ async function hrGetMovementItems(unitId,force){
  if(!force&&Array.isArray(HR_MOVEMENT_CACHE[unitId]))return HR_MOVEMENT_CACHE[unitId];
  const r=await A('unitMovementGet',[T,unitId]);HR_MOVEMENT_CACHE[unitId]=r.records||[];return HR_MOVEMENT_CACHE[unitId];
 }
+function hrCurrentMovementForm(unitId){
+ const modal=document.getElementById('hrPersonModal');
+ if(!modal?.classList.contains('show')||modal.dataset.unitId!==String(unitId))return null;
+ return modal.querySelector('#hrMovementForm');
+}
 async function hrLoadMovements(unitId,force){
- const items=await hrGetMovementItems(unitId,!!force);
+ const form=hrCurrentMovementForm(unitId);if(!form)return;
+ let items;
+ try{items=await hrGetMovementItems(unitId,!!force);}
+ catch(e){
+  if(form!==hrCurrentMovementForm(unitId))return;
+  for(const id of ['hrMovement-sabbatical','hrMovement-return']){
+   const host=document.getElementById(id);if(!host)continue;
+   const retry=document.createElement('button');
+   retry.type='button';retry.textContent='다시 시도';
+   retry.onclick=()=>hrLoadMovements(unitId,true);
+   host.replaceChildren('이력을 불러오지 못했습니다. ',retry);
+  }
+  return;
+ }
+ if(form!==hrCurrentMovementForm(unitId))return;
  for(const [type,id] of [['안식년','hrMovement-sabbatical'],['임시귀국','hrMovement-return']]){
   const host=document.getElementById(id);if(!host)continue;
   const rows=items.filter(x=>x.type===type).sort((a,b)=>String(b.startDate||b.returnDate||'').localeCompare(String(a.startDate||a.returnDate||'')));
@@ -802,12 +821,25 @@ async function hrLoadMovements(unitId,force){
  }
 }
 async function hrMovementForm(unitId,type,id){
- const items=await hrGetMovementItems(unitId),old=items.find(x=>x.id===id)||{},s=type==='안식년',h=document.getElementById('hrMovementForm');
+ const h=hrCurrentMovementForm(unitId);if(!h||h.dataset.saving)return;
+ let items;
+ try{items=await hrGetMovementItems(unitId);}
+ catch(e){if(h===hrCurrentMovementForm(unitId))h.textContent='이력을 불러오지 못했습니다. 다시 시도해 주세요.';return;}
+ if(h!==hrCurrentMovementForm(unitId)||h.dataset.saving)return;
+ const old=items.find(x=>x.id===id)||{},s=type==='안식년';
  h.innerHTML='<div class="hr-movement-form"><h4>'+type+' 등록/수정</h4>'+(s?'<label>시작일 <input id="hmStart" type="date" value="'+E(old.startDate||'')+'"></label><label>종료일 <input id="hmEnd" type="date" value="'+E(old.endDate||'')+'"></label>':'<label>귀국일 <input id="hmReturn" type="date" value="'+E(old.returnDate||'')+'"></label><label>귀국 목적 <input id="hmPurpose" value="'+E(old.purpose||'')+'"></label>')+'<label>미얀마 복귀일 <input id="hmBack" type="date" value="'+E(old.backDate||'')+'"></label><label>비고 <textarea id="hmNote">'+E(old.note||'')+'</textarea></label><button onclick="hrMovementSave(\''+E(unitId)+'\',\''+type+'\',\''+E(id||'')+'\')">저장</button><button onclick="document.getElementById(\'hrMovementForm\').innerHTML=\'\'">취소</button></div>';
 }
 async function hrMovementSave(unitId,type,id){
- const items=await hrGetMovementItems(unitId),s=type==='안식년',x={id:id||'M'+Date.now(),type,startDate:s?document.getElementById('hmStart').value:'',endDate:s?document.getElementById('hmEnd').value:'',returnDate:s?'':document.getElementById('hmReturn').value,backDate:document.getElementById('hmBack').value,purpose:s?'':document.getElementById('hmPurpose').value,note:document.getElementById('hmNote').value},next=items.filter(v=>v.id!==x.id).concat(x);
- await A('unitMovementSave',[T,unitId,next]);HR_MOVEMENT_CACHE[unitId]=next;document.getElementById('hrMovementForm').innerHTML='';await hrLoadMovements(unitId);
+ const form=hrCurrentMovementForm(unitId);if(!form||form.dataset.saving)return;
+ form.dataset.saving='1';
+ const buttons=form.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
+ try{
+ const items=await hrGetMovementItems(unitId);
+ if(form!==hrCurrentMovementForm(unitId))return;
+ const s=type==='안식년',x={id:id||'M'+Date.now(),type,startDate:s?document.getElementById('hmStart').value:'',endDate:s?document.getElementById('hmEnd').value:'',returnDate:s?'':document.getElementById('hmReturn').value,backDate:document.getElementById('hmBack').value,purpose:s?'':document.getElementById('hmPurpose').value,note:document.getElementById('hmNote').value},next=items.filter(v=>v.id!==x.id).concat(x);
+ await A('unitMovementSave',[T,unitId,next]);HR_MOVEMENT_CACHE[unitId]=next;if(form===hrCurrentMovementForm(unitId)){form.innerHTML='';await hrLoadMovements(unitId);}
+ }catch(e){if(form===hrCurrentMovementForm(unitId))alert('이력을 저장하지 못했습니다. '+e.message);}
+ finally{delete form.dataset.saving;buttons.forEach(b=>b.disabled=false);}
 }
 async function hrMovementDelete(unitId,id){if(!confirm('이 이력을 삭제할까요?'))return;const items=await hrGetMovementItems(unitId),next=items.filter(x=>x.id!==id);await A('unitMovementSave',[T,unitId,next]);HR_MOVEMENT_CACHE[unitId]=next;await hrLoadMovements(unitId);}
 
@@ -934,7 +966,13 @@ function hrRenderList(resultsOnly=false){
  const inScope=p=>(branch==='전체'||p.branch===branch)&&(role==='전체'||rolesOf(p).includes(role));
  const terms=HR_STATE.query.trim().split(/\s+/).map(hrNorm).filter(Boolean);
  const people=all.filter(p=>inScope(p)&&terms.every(t=>[p.name,p.branch,p.role,p.place,p.major,p.start].some(x=>hrNorm(x).includes(t))));
- const sorters={'name-asc':(a,b)=>a.name.localeCompare(b.name,'ko'),'name-desc':(a,b)=>b.name.localeCompare(a.name,'ko'),'start-asc':(a,b)=>hrDateSort(a.start)-hrDateSort(b.start),'start-desc':(a,b)=>hrDateSort(b.start)-hrDateSort(a.start),'branch':(a,b)=>a.branch.localeCompare(b.branch,'ko')||a.name.localeCompare(b.name,'ko')};
+ const byStart=(a,b,direction)=>{
+  const x=hrDateSort(a.start),y=hrDateSort(b.start);
+  if(x===y)return a.name.localeCompare(b.name,'ko');
+  if(x===null||y===null)return x===null?1:-1;
+  return direction*(x-y);
+ };
+ const sorters={'name-asc':(a,b)=>a.name.localeCompare(b.name,'ko'),'name-desc':(a,b)=>b.name.localeCompare(a.name,'ko'),'start-asc':(a,b)=>byStart(a,b,1),'start-desc':(a,b)=>byStart(a,b,-1),'branch':(a,b)=>a.branch.localeCompare(b.branch,'ko')||a.name.localeCompare(b.name,'ko')};
  people.sort(sorters[HR_STATE.sort]||sorters['name-asc']);
  const modes=['전체','지부별','유닛별'],modeBtns=modes.map(x=>'<button class="hr-mode '+(HR_STATE.mode===x?'active':'')+'" onclick="hrSetMode(\''+x+'\')">'+x+'</button>').join('')+'<button type="button" class="hr-mode" onclick="opsOpenTab(\'MK 명단\')">MK 명단</button>';
  const open=p=>'hrOpenPerson('+E(JSON.stringify(p.name))+')';
@@ -959,13 +997,29 @@ function hrRenderList(resultsOnly=false){
    members.forEach(m=>linked.add(m.name));
    if(!members.some(m=>matches.has(m.name)))continue;
    const head=members.find(m=>m.isHead)||members[0];
-   groups.push({head,members:[head,...members.filter(m=>m!==head)]});
+   groups.push({head,parents:g.members,members:[head,...members.filter(m=>m!==head)]});
   }
   for(const p of people)if(!linked.has(p.name))groups.push({head:p,members:[p],unlinked:true});
   total=groups.length+'유닛'+(q?' · '+people.length+'명 일치':'');
-  groups.sort((a,b)=>{const ah=all.find(p=>p.name===a.head.name),bh=all.find(p=>p.name===b.head.name);if(!ah)return 1;if(!bh)return -1;return familySorter(ah,bh);});
+  groups.sort((a,b)=>familySorter(byName.get(a.head.name),byName.get(b.head.name)));
+   const unitRow=(g,detail=false)=>`<div class="dir-unit ${detail?'dir-unit-full':''}">
+     <div class="dir-unit-names">${g.members.map(p=>`<button type="button" class="${q&&matches.has(p.name)?'dir-match':''}" onclick="${open(p)}"><b>${E(p.name)}</b>${p.role?'<small>'+E(p.role)+'</small>':''}</button>`).join('')}</div>
+     <span class="dir-unit-meta">${detail?'<span>'+E([...new Set(g.members.map(p=>p.branch))].join(' · '))+'</span>':''}<span>${g.unlinked?'미연결 · ':''}${g.members.length}명${detail?` · MK ${g.mkCount}명`:''}</span></span>
+    </div>`;
   if(HR_STATE.mode==='유닛별'){
-  html=groups.map(g=>{const head=all.find(p=>p.name===g.head.name);if(!head)return '';const mkCount=HR_STATE.mk.filter(k=>{const parents=String(k.parent||'').split(/[,，、/&+·\n]+/).map(hrNorm).filter(Boolean);return parents.length>0&&g.members.some(m=>parents.includes(hrNorm(m.name)));}).length;return '<button class="hr-person-row hr-family-row" onclick="'+open(head)+'"><span><b>'+g.members.map(m=>E(m.name)).join(' · ')+'</b><small>'+E(head.branch)+(g.unlinked?' · 미연결':'')+' · '+g.members.length+'명 · MK '+mkCount+'명</small></span><span class="hr-detail-link">›</span></button>';}).join('');
+   const children=new Map();
+   HR_STATE.mk.forEach((k,i)=>{
+    for(const n of String(k.parent||'').split(/[,，、/&+·\n]+/).map(hrNorm).filter(Boolean)){
+     if(!children.has(n))children.set(n,new Set());
+     children.get(n).add(i);
+    }
+   });
+   const rows=groups.map(g=>{
+    const mk=new Set();
+    for(const m of g.parents||g.members)children.get(hrNorm(m.name))?.forEach(i=>mk.add(i));
+    return unitRow({...g,members:g.members.map(m=>byName.get(m.name)),mkCount:mk.size},true);
+   });
+   html=rows.length?'<div class="directory">'+rows.join('')+'</div>':'';
   }else{
    const grouped=new Map();
    for(const g of groups){
@@ -976,16 +1030,12 @@ function hrRenderList(resultsOnly=false){
      grouped.get(br).push({members:members.filter(p=>p.branch===br),unlinked:g.unlinked});
     }
    }
-   const unitRow=g=>`<div class="dir-unit">
-     <div class="dir-unit-names">${g.members.map(p=>`<button type="button" class="${q&&matches.has(p.name)?'dir-match':''}" onclick="${open(p)}"><b>${E(p.name)}</b>${p.role?'<small>'+E(p.role)+'</small>':''}</button>`).join('')}</div>
-     <span>${g.unlinked?'미연결 · ':''}${g.members.length}명</span>
-    </div>`;
    html=[...grouped].sort(([a],[b])=>a.localeCompare(b,'ko')).map(([br,units])=>{
     const size=units.reduce((n,g)=>n+g.members.length,0);
     return `<details class="hr-branch-table-group" data-hr-branch="${E(br)}"${filtered||(!resultsOnly&&branchOpen.get(br))?' open':''}>
      <summary class="hr-branch-table-title"><span class="hr-branch-title-main"><b>${E(br)}</b></span>
      <span class="hr-branch-title-meta"><strong>${units.length}</strong><small>유닛 · ${size}명</small><i aria-hidden="true">⌄</i></span></summary>
-     <div class="hr-branch-members">${units.map(unitRow).join('')}</div></details>`;
+     <div class="hr-branch-members">${units.map(g=>unitRow(g)).join('')}</div></details>`;
    }).join('');
   }
  }else html=table(people);
@@ -999,7 +1049,16 @@ function hrRenderList(resultsOnly=false){
  const roles=[...new Set(all.flatMap(rolesOf))].sort(compare);
  host.innerHTML='<div class="dir-top"><h3>회원관리</h3><button class="btn light" onclick="hrFamilyManager()">유닛 관리</button><button class="btn" onclick="hrOpenNewPerson()">＋ 회원 추가</button></div><div class="hr-list-toolbar"><div class="hr-mode-switch">'+modeBtns+'</div><div class="hr-filter-row"><input type="search" value="'+E(HR_STATE.query)+'" aria-label="회원 검색" placeholder="이름, 지부, 직책, 사역 검색" oninput="hrSetQuery(this.value)" oncompositionend="hrSetQuery(this.value)"><select aria-label="지부 필터" onchange="hrSetBranch(this.value)"><option value="전체" '+(branch==='전체'?'selected':'')+'>전체 지부</option>'+branches.map(x=>'<option value="'+E(x)+'" '+(x===branch?'selected':'')+'>'+E(x)+'</option>').join('')+'</select><select aria-label="직책 필터" onchange="hrSetRole(this.value)"><option value="전체" '+(role==='전체'?'selected':'')+'>전체 직책</option>'+roles.map(x=>'<option value="'+E(x)+'" '+(x===role?'selected':'')+'>'+E(x)+'</option>').join('')+'</select></div></div><div class="hr-result-toolbar"><div class="hr-list-count" id="hrResultCount" role="status">'+(q&&HR_STATE.mode!=='전체'?'':filtered?'검색 결과 ':'전체 ')+total+'</div><div class="hr-result-actions"><button type="button" id="hrResetFilters" '+(filtered?'':'hidden')+' onclick="hrResetFilters()">초기화</button><select aria-label="회원 정렬" onchange="hrSetSort(this.value)"><option value="name-asc" '+(HR_STATE.sort==='name-asc'?'selected':'')+'>이름순</option><option value="name-desc" '+(HR_STATE.sort==='name-desc'?'selected':'')+'>이름 역순</option><option value="start-asc" '+(HR_STATE.sort==='start-asc'?'selected':'')+'>사역시작일 빠른순</option><option value="start-desc" '+(HR_STATE.sort==='start-desc'?'selected':'')+'>사역시작일 최근순</option><option value="branch" '+(HR_STATE.sort==='branch'?'selected':'')+'>지부순</option></select></div></div><div id="hrResults">'+resultHtml+'</div>';
 }
-function hrDateSort(v){const t=Date.parse(String(v||'').replace(/[.년]/g,'-').replace(/월|일/g,'').replace(/\s+/g,''));return Number.isFinite(t)?t:9999999999999;}
+function hrDateSort(v){
+ const s=String(v??'').trim();
+ const m=s.match(/^(\d{4})(?:\s*[-./년]\s*(\d{1,2})(?:\s*[-./월]\s*(\d{1,2}))?)?\s*[.년월일]?$/)||s.match(/^(\d{4})(\d{2})(\d{2})$/);
+ if(m){
+  const y=+m[1],month=+(m[2]||1),day=+(m[3]||1),t=new Date(Date.UTC(y,month-1,day));
+  return t.getUTCFullYear()===y&&t.getUTCMonth()===month-1&&t.getUTCDate()===day?t.getTime():null;
+ }
+ if(/^\d{4}-\d{2}-\d{2}T/.test(s)&&Number.isFinite(Date.parse(s)))return Date.parse(s);
+ return null;
+}
 
 async function hrAutoBuildFamilies(){
  if(!confirm('회원명단과 MK 명단을 기준으로 가족을 자동 구성해 가족관리 시트에 등록할까요? 기존 가족 데이터가 있으면 덮어쓰지 않습니다.'))return;

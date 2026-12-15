@@ -2820,3 +2820,12 @@ html body #app > .container.ops-page .ops-table-wrap {
  #hrList .hr-result-actions{margin-left:auto}
 }
 @container(max-width:340px){#hrList .hr-result-actions select{width:101px}#hrList #hrResetFilters{padding:5px;font-size:12px}}
+
+#hrList .dir-unit-meta{display:grid;gap:3px;text-align:right;font-variant-numeric:tabular-nums}
+#hrList .dir-unit-meta span{white-space:normal}
+#hrList .dir-unit-full .dir-unit-meta{flex:0 1 auto;min-width:92px}
+#hrList .dir-unit-full .dir-unit-meta span:first-child{color:#265575;font-weight:700}
+@container(max-width:355px){
+ #hrList .dir-unit-full{display:block}
+ #hrList .dir-unit-full .dir-unit-meta{display:flex;justify-content:space-between;text-align:left;padding:4px 0;font-size:12px}
+}
