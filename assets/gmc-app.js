@@ -939,7 +939,7 @@ function hrRenderList(resultsOnly=false){
    <span class="dir-arrow" aria-hidden="true">›</span></button>`).join('')}
  </div>`;
  let html='',total=people.length+'명';
- if(HR_STATE.mode==='유닛별'){
+ if(HR_STATE.mode==='유닛별'||HR_STATE.mode==='지부별'){
   const familySorter=sorters[HR_STATE.sort]||sorters['name-asc'];
   const byName=new Map(all.map(p=>[p.name,p])),matches=new Set(people.map(p=>p.name));
   const groups=[],linked=new Set();
@@ -953,10 +953,30 @@ function hrRenderList(resultsOnly=false){
   for(const p of people)if(!linked.has(p.name))groups.push({head:p,members:[p],unlinked:true});
   total=groups.length+'유닛';
   groups.sort((a,b)=>{const ah=all.find(p=>p.name===a.head.name),bh=all.find(p=>p.name===b.head.name);if(!ah)return 1;if(!bh)return -1;return familySorter(ah,bh);});
+  if(HR_STATE.mode==='유닛별'){
   html=groups.map(g=>{const head=all.find(p=>p.name===g.head.name);if(!head)return '';const mkCount=HR_STATE.mk.filter(k=>{const parents=String(k.parent||'').split(/[,，、/&+·\n]+/).map(hrNorm).filter(Boolean);return parents.length>0&&g.members.some(m=>parents.includes(hrNorm(m.name)));}).length;return '<button class="hr-person-row hr-family-row" onclick="'+open(head)+'"><span><b>'+g.members.map(m=>E(m.name)).join(' · ')+'</b><small>'+E(head.branch)+(g.unlinked?' · 미연결':'')+' · '+g.members.length+'명 · MK '+mkCount+'명</small></span><span class="hr-detail-link">›</span></button>';}).join('');
- }else if(HR_STATE.mode==='지부별'){
-  const grouped=new Map();people.forEach(p=>{if(!grouped.has(p.branch))grouped.set(p.branch,[]);grouped.get(p.branch).push(p);});
-  html=Array.from(grouped.entries()).sort((x,y)=>x[0].localeCompare(y[0],'ko')).map(([br,members])=>'<details class="hr-branch-table-group" data-hr-branch="'+E(br)+'"'+((filtered||(!resultsOnly&&branchOpen.get(br)===true))?' open':'')+'><summary class="hr-branch-table-title"><span class="hr-branch-title-main"><b>'+E(br)+'</b><small>지부원 명단</small></span><span class="hr-branch-title-meta"><strong>'+members.length+'</strong><small>명</small><i aria-hidden="true">⌄</i></span></summary><div class="hr-branch-members">'+table(members)+'</div></details>').join('');
+  }else{
+   const grouped=new Map();
+   for(const g of groups){
+    const members=g.members.map(m=>byName.get(m.name));
+    const branches=new Set(members.filter(p=>matches.has(p.name)).map(p=>p.branch));
+    for(const br of branches){
+     if(!grouped.has(br))grouped.set(br,[]);
+     grouped.get(br).push({members:members.filter(p=>p.branch===br),unlinked:g.unlinked});
+    }
+   }
+   const unitRow=g=>`<div class="dir-unit">
+     <div class="dir-unit-names">${g.members.map(p=>`<button type="button" onclick="${open(p)}"><b>${E(p.name)}</b>${p.role?'<small>'+E(p.role)+'</small>':''}</button>`).join('')}</div>
+     <span>${g.unlinked?'미연결 · ':''}${g.members.length}명</span>
+    </div>`;
+   html=[...grouped].sort(([a],[b])=>a.localeCompare(b,'ko')).map(([br,units])=>{
+    const size=units.reduce((n,g)=>n+g.members.length,0);
+    return `<details class="hr-branch-table-group" data-hr-branch="${E(br)}"${filtered||(!resultsOnly&&branchOpen.get(br))?' open':''}>
+     <summary class="hr-branch-table-title"><span class="hr-branch-title-main"><b>${E(br)}</b></span>
+     <span class="hr-branch-title-meta"><strong>${units.length}</strong><small>유닛 · ${size}명</small><i aria-hidden="true">⌄</i></span></summary>
+     <div class="hr-branch-members">${units.map(unitRow).join('')}</div></details>`;
+   }).join('');
+  }
  }else html=table(people);
  const resultHtml=people.length&&html?html:'<div class="hr-empty">검색 조건에 맞는 회원이 없습니다.</div>';
  const results=host.querySelector('#hrResults'),count=host.querySelector('#hrResultCount');
