@@ -742,9 +742,50 @@ function hrShowPerson(p,saved=false){
  let modal=document.getElementById('hrPersonModal');
  if(!modal){modal=document.createElement('div');modal.id='hrPersonModal';modal.className='hr-modal';modal.onclick=e=>{if(e.target===modal)hrClosePerson();};document.body.appendChild(modal);}
  const editFields=hrMemberFields(p.headers,'hrEditField',p.v);
- modal.innerHTML='<div class="hr-modal-card hr-member-detail-modal" role="dialog" aria-modal="true" aria-label="회원 상세 정보"><div class="hr-detail-head"><div><small>MEMBER PROFILE</small><h3>'+E(p.name)+'</h3><p>'+E(p.branch)+'</p></div><button class="btn light ops-small-btn" onclick="hrClosePerson()">닫기 ✕</button></div><section id="hrReadPanel"><div class="hr-detail-section-head"><h4>회원 정보</h4><button class="hr-edit-link" id="hrEditToggle" onclick="hrToggleEdit()"><span>✎</span> 정보 수정</button></div>'+(saved?'<div class="notice ok" role="status">변경사항을 저장했습니다.</div>':'')+'<div class="hr-detail-grid">'+fieldsHtml+'</div><div class="hr-family"><h4>가족 구성원</h4>'+(familyHtml||'<p class="hr-empty">등록된 가족 구성원 정보가 없습니다.</p>')+'</div>'+movementHtml+'</section><section id="hrEditPanel" hidden><h4>회원 정보 수정</h4><form class="hr-edit-grid" onsubmit="event.preventDefault();hrSavePerson('+p.rowNumber+')">'+editFields+'<div class="hr-edit-actions"><button type="button" class="btn danger" onclick="hrDeletePerson('+p.rowNumber+')">회원 삭제</button><button type="button" class="btn light" onclick="hrToggleEdit(false)">취소</button><button type="submit" class="btn">변경사항 저장</button></div></form></section></div>';
- modal.dataset.unitId=unitId;modal.classList.add('show');modal.scrollTop=0;document.body.style.overflow='hidden';hrLoadMovements(unitId);
+ modal.innerHTML='<div class="hr-modal-card hr-member-detail-modal" role="dialog" aria-modal="true" aria-label="회원 상세 정보"><div class="hr-detail-head"><div><small>MEMBER PROFILE</small><h3>'+E(p.name)+'</h3><p>'+E(p.branch)+'</p></div><button class="btn light ops-small-btn" onclick="hrClosePerson()">닫기 ✕</button></div><div id="hrProfileTabs" class="hr-profile-tabs" role="tablist" aria-label="회원 상세 메뉴"><button type="button" id="hrProfileBasicTab" class="ops-tab active" role="tab" aria-selected="true" aria-controls="hrReadPanel" onclick="hrSwitchPersonTab(0)">회원 정보</button><button type="button" id="hrProfileHistoryTab" class="ops-tab" role="tab" aria-selected="false" aria-controls="hrHistoryPanel" onclick="hrSwitchPersonTab(1)">선교 연혁</button></div><section id="hrReadPanel" role="tabpanel" aria-labelledby="hrProfileBasicTab"><div class="hr-detail-section-head"><h4>회원 정보</h4><button class="hr-edit-link" id="hrEditToggle" onclick="hrToggleEdit()"><span>✎</span> 정보 수정</button></div>'+(saved?'<div class="notice ok" role="status">변경사항을 저장했습니다.</div>':'')+'<div class="hr-detail-grid">'+fieldsHtml+'</div><div class="hr-family"><h4>가족 구성원</h4>'+(familyHtml||'<p class="hr-empty">등록된 가족 구성원 정보가 없습니다.</p>')+'</div>'+movementHtml+'</section><section id="hrHistoryPanel" role="tabpanel" aria-labelledby="hrProfileHistoryTab" hidden><div id="hrHistoryContent"></div></section><section id="hrEditPanel" hidden><h4>회원 정보 수정</h4><form class="hr-edit-grid" onsubmit="event.preventDefault();hrSavePerson('+p.rowNumber+')">'+editFields+'<div class="hr-edit-actions"><button type="button" class="btn danger" onclick="hrDeletePerson('+p.rowNumber+')">회원 삭제</button><button type="button" class="btn light" onclick="hrToggleEdit(false)">취소</button><button type="submit" class="btn">변경사항 저장</button></div></form></section></div>';
+ modal.dataset.unitId=unitId;modal.dataset.memberId=String(p.memberId||'');modal.classList.add('show');modal.scrollTop=0;document.body.style.overflow='hidden';hrLoadMovements(unitId);
  if(saved)modal.querySelector('#hrEditToggle')?.focus({preventScroll:true});
+}
+
+
+function hrSwitchPersonTab(history){
+ const modal=document.getElementById('hrPersonModal');
+ if(!modal||!modal.classList.contains('show')||!ME||ME.role!=='관리자')return;
+ const read=modal.querySelector('#hrReadPanel'),panel=modal.querySelector('#hrHistoryPanel'),edit=modal.querySelector('#hrEditPanel');
+ if(!read||!panel||!edit||!edit.hidden)return;
+ read.hidden=!!history;panel.hidden=!history;
+ for(const [id,selected] of [['hrProfileBasicTab',!history],['hrProfileHistoryTab',!!history]]){
+  const btn=modal.querySelector('#'+id);if(btn){btn.classList.toggle('active',selected);btn.setAttribute('aria-selected',String(selected));}
+ }
+ if(history)hrLoadPersonHistory(modal);
+}
+function hrRenderPersonHistory(h){
+ if(!h||!h.body)return '<div class="hr-empty">등록된 선교 연혁 자료가 없습니다.</div>';
+ const fields=[
+  [h.individualDateConfirmed?'본인 미얀마 입국일 (기록 기준)':'유닛 입국일 (개인별 확인 필요)',h.unitEntryDate],
+  ['파송교회·기관 (기록 당시)',h.sending],
+  ['주요 사역지역 (기록 당시)',h.area],
+  ['주사역 (유닛 기록)',h.primary],
+  ['특기·사역 경험 (유닛 기록)',h.specialties],
+  ['학력·훈련 (유닛 기록)',h.training],
+  ['향후 계획 (기록 당시)',h.plans]
+ ].filter(x=>String(x[1]||'').trim());
+ const fieldHtml=fields.map(x=>'<div class="hr-detail-field"><small>'+E(x[0])+'</small><b>'+E(x[1])+'</b></div>').join('');
+ return '<section class="hr-history-summary"><h4>'+E(h.title||'선교 연혁')+'</h4><p class="hr-history-meta">'+E(h.period||'기록 당시')+' · 유닛별 역사 기록이며 현재 사역과 다를 수 있습니다.</p><div class="hr-detail-grid hr-history-grid">'+fieldHtml+'</div></section><section class="hr-history-original"><h4>연혁 원문</h4><p class="hr-history-meta">출처: '+E(h.source||'')+'</p><div class="hr-history-text">'+E(h.body)+'</div></section>';
+}
+async function hrLoadPersonHistory(modal){
+ const host=modal?.querySelector('#hrHistoryContent');
+ if(!host||host.dataset.loaded==='1'||host.dataset.loading==='1')return;
+ const id=modal.dataset.memberId;
+ if(!id){host.innerHTML='<div class="notice error">회원 식별 정보를 불러오지 못했습니다. 회원관리 목록을 다시 열어 주세요.</div>';return;}
+ host.dataset.loading='1';host.innerHTML='<div class="notice">선교 연혁을 불러오는 중입니다.</div>';
+ try{
+  const r=await A('memberHistoryGet',[T,id]);
+  if(!host.isConnected)return;
+  host.innerHTML=hrRenderPersonHistory(r.history);host.dataset.loaded='1';
+ }catch(e){
+  if(host.isConnected)host.innerHTML='<div class="notice error">'+E(e.message)+'</div><button type="button" class="btn light" onclick="hrLoadPersonHistory(document.getElementById(\'hrPersonModal\'))">다시 시도</button>';
+ }finally{delete host.dataset.loading;}
 }
 
 const HR_MOVEMENT_CACHE=window.HR_MOVEMENT_CACHE||(window.HR_MOVEMENT_CACHE={});
@@ -780,6 +821,8 @@ function hrToggleEdit(show){
  }
  read.hidden=active;
  edit.hidden=!active;
+ const tabs=document.getElementById('hrProfileTabs');
+ if(tabs)tabs.hidden=active;
  if(active)edit.querySelector('input, select, textarea')?.focus();
  else btn?.focus();
 }
@@ -808,7 +851,7 @@ async function hrSavePerson(rowNumber){
   buttons.forEach(button=>button.disabled=false);
   submit.textContent='변경사항 저장';
  }
- const updated=hrMemberRecord(p.headers,values,rowNumber);
+ const updated=hrMemberRecord(p.headers,values,rowNumber,p.memberId);
  const index=HR_STATE.people.indexOf(p);
  if(index>=0)HR_STATE.people[index]=updated;
  if(index>=0&&OPS_CURRENT_TAB==='인사관리'&&document.getElementById('hrResults')){
@@ -970,13 +1013,13 @@ async function hrDeleteFamily(id){
   await A('hrSaveFamilies',[T,next]);const check=await A('hrGetFamilies',[T]);HR_STATE.families=check.records||[];hrFamilyManager();
  }catch(e){alert('이력 확인 또는 가족 삭제에 실패했습니다. 데이터 보호를 위해 삭제하지 않았습니다: '+e.message);}
 }
-function hrMemberRecord(headers,values,rowNumber){
+function hrMemberRecord(headers,values,rowNumber,memberId){
  const field=pattern=>values[headers.findIndex(header=>pattern.test(String(header)))];
  const name=String(field(/성명|이름/)??'').trim();
  const base=String(field(/GMC.*직책|직책/)??'').trim()||'사원';
  const role=HR_STATE.researchNames.has(name)?(base==='사원'?'연구위원':base+' · 연구위원'):base;
  return {
-  name,role,rowNumber,headers,v:values,
+  name,role,rowNumber,memberId,headers,v:values,
   branch:String(values[hrBranchIndex(headers)]??'').normalize('NFC').trim()||'미분류',
   place:field(/사역지역|사역 지역|^선교사역$/)||'',
   start:String(field(/사역시작일|사역 시작일|선교.*시작일|파송일/)??''),
@@ -999,7 +1042,7 @@ async function opsRenderHR(){
   const researchNames=new Set();
   if(researchRow){const lead=String(researchRow.values[researchNameIdx]||'').trim();(String(researchRow.values[researchMembersIdx]||'').split(/[·ㆍ,、/&\\n]+/).map(x=>x.trim()).filter(Boolean)).forEach(n=>researchNames.add(n));}
   HR_STATE.researchNames=researchNames;
-  HR_STATE.people=m.records.map(x=>hrMemberRecord(m.headers,x.values,x.rowNumber)).filter(x=>x.name);
+  HR_STATE.people=m.records.map(x=>hrMemberRecord(m.headers,x.values,x.rowNumber,x.memberId)).filter(x=>x.name);
   const pi=ix(mk.headers,/부모|선교사/),mi=ix(mk.headers,/MK 이름|이름/),yi=ix(mk.headers,/출생연도/),ri2=ix(mk.headers,/거주 여부|거주/);
   HR_STATE.mkHeaders=mk.headers||[];HR_STATE.mk=mk.records.map(x=>({parent:x.values[pi]||'',name:x.values[mi]||'',birth:x.values[yi]||'',resident:x.values[ri2]||''})).filter(x=>x.name);
   HR_STATE.families=overview.families||[];

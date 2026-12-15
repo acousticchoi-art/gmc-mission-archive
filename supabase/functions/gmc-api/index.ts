@@ -122,10 +122,11 @@ const BACKUP_TABLES = ['gmc_app_users','gmc_materials','gmc_favorites','gmc_comm
 function val(v: any) { return v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); }
 async function opsRows(name: string) {
   const c = OPS[name]; if (!c) throw new Error('허용되지 않은 운영 탭입니다.');
-  const data = await rows(c.table, `select=*&order=${c.key}.asc`);
+  const selection = c.table === 'gmc_members' ? [c.key,...c.columns].join(',') : '*';
+  const data = await rows(c.table, `select=${selection}&order=${c.key}.asc`);
   return { config: c, data, headers: c.headers, records: data.map((r: any, i: number) => ({ rowNumber: i + 2, values: c.columns.map(k => val(r[k])), key: r[c.key] })) };
 }
-function opsSection(name: string, x: any) { return { name, headers: x.headers, records: x.records.map(({ rowNumber, values, key }: any) => ({ rowNumber, values, ...(name === '행사관리' ? { eventId: String(key) } : {}) })), count: x.records.length, needsHeaders: false }; }
+function opsSection(name: string, x: any) { return { name, headers: x.headers, records: x.records.map(({ rowNumber, values, key }: any) => ({ rowNumber, values, ...(name === '행사관리' ? { eventId: String(key) } : {}), ...(name === '회원명단' ? { memberId: String(key) } : {}) })), count: x.records.length, needsHeaders: false }; }
 function coerce(c: OpsConfig, column: string, value: any) {
   if (column === 'reservation_type' || column === 'usage_mode') { const v=safe(value); const allowed=column==='reservation_type'?['meeting','lodging']:['single','range','multiple']; if(!v)return null; if(!allowed.includes(v))throw new Error('예약 유형 또는 사용 방식이 올바르지 않습니다.'); return v; }
   if (['member_count','unit_count','expected_attendees'].includes(column)) return value === '' ? null : Number(value);
@@ -378,6 +379,14 @@ async function api(action: string, args: any[], context: { clientIp?: string } =
     case 'hrAutoBuildFamilies': { await admin(args[0]); return {ok:true,...await autoFamilies()}; }
     case 'hrRepairFamilyGroups': { await admin(args[0]); return {ok:true,...await repairFamilyGroups()}; }
     case 'hrGetOverview': { await admin(args[0]); const m=await opsRows('회원명단'),mk=await opsRows('MK 명단'),co=await opsRows('운영위원회'); return {ok:true,members:opsSection('회원명단',m),mk:opsSection('MK 명단',mk),committee:opsSection('운영위원회',co),families:await familyRecords()}; }
+    case 'memberHistoryGet': {
+      await admin(args[0]);
+      const id = safe(args[1]);
+      if (!/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) <= 0) throw new Error('올바른 회원 정보가 아닙니다.');
+      const member = await one('gmc_members', `id=eq.${encodeURIComponent(id)}&select=id,source_data`);
+      if (!member) throw new Error('회원을 찾을 수 없습니다.');
+      return { ok: true, history: member.source_data?.mission_history || null };
+    }
     case 'unitMovementGet': { await admin(args[0]); const data=await rows('gmc_unit_movements',`family_id=eq.${encodeURIComponent(args[1])}&select=*&order=id.asc`); return {ok:true,records:data.map((x:any)=>({id:x.id,type:x.movement_type,startDate:x.start_date_text,endDate:x.end_date_text,returnDate:x.departure_date_text,backDate:x.return_date_text,purpose:x.purpose,note:x.notes}))}; }
     case 'unitMovementSave': { await admin(args[0]); const id=safe(args[1]),records=Array.isArray(args[2])?args[2]:[]; const old=await rows('gmc_unit_movements',`family_id=eq.${encodeURIComponent(id)}&select=id`); if(old.length&&!records.length)throw new Error('기존 이력 전체를 빈 목록으로 삭제할 수 없습니다.'); await remove('gmc_unit_movements',`family_id=eq.${encodeURIComponent(id)}`); if(records.length)await insert('gmc_unit_movements',records.map((x:any)=>({id:safe(x.id)||`U${crypto.randomUUID().slice(0,8)}`,family_id:id,movement_type:safe(x.type),start_date_text:safe(x.startDate),end_date_text:safe(x.endDate),departure_date_text:safe(x.returnDate),return_date_text:safe(x.backDate),purpose:safe(x.purpose),notes:safe(x.note),updated_at_text:nowText(),source_data:{}}))); return {ok:true}; }
     case 'orgGetOverview': { await admin(args[0]); const sections=[]; for(const n of ['운영위원회','지부현황','회원명단','MK 명단'])sections.push(opsSection(n,await opsRows(n))); const movements=(await rows('gmc_unit_movements','select=*&order=id.asc')).map((x:any)=>({id:x.id,familyId:x.family_id,type:x.movement_type,startDate:x.start_date_text,endDate:x.end_date_text,returnDate:x.departure_date_text,backDate:x.return_date_text,purpose:x.purpose,note:x.notes})); return {ok:true,sections,families:await familyRecords(),movements}; }
