@@ -2053,6 +2053,7 @@ async function admin(){
       <button class="admin-card" onclick="loginHistory()"><span class="admin-icon">03</span><b>로그인 이력</b><small>누가 언제 로그인했는지 확인</small><span class="admin-arrow">→</span></button>
       <button class="admin-card" onclick="backupRestoreView()"><span class="admin-icon">04</span><b>백업 및 복구</b><small>데이터 백업 파일 저장 · 기존 백업 복원</small><span class="admin-arrow">→</span></button>
       
+      <button class="admin-card" onclick="gmcQuestionBomb()"><span class="admin-icon">06</span><b>QUESTION BOMB</b><small>임시 랜덤 질문 타이머</small><span class="admin-arrow">→</span></button>
       <a href="https://drive.google.com/file/d/1sAbh-AUch4lROsWZfbUoVAQL1e1n8mdc/view?usp=drivesdk" target="_blank" rel="noopener" style="display:block;text-align:center;margin-top:18px;color:#17344f;font-size:12px;font-weight:700;text-decoration:none">관리자 매뉴얼 보기</a>
     </div>
   </div>`;
@@ -2592,3 +2593,19 @@ document.getElementById('installAppBtn')?.addEventListener('click',async functio
 window.addEventListener('DOMContentLoaded',boot);
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));}
 
+
+function gmcQuestionBomb(){
+ if(!ME||ME.role!=='관리자')return;
+ nav('admin');
+ const root=document.getElementById('app');
+ root.innerHTML='<div class="container admin-page"><div class="admin-head"><div><h2>QUESTION BOMB</h2><p>질문 폭탄 · 17라운드</p></div><button class="btn light" id="qbBack">관리자 메뉴</button></div><section id="qbPanel" style="background:#17243b;color:white;padding:24px;border-radius:18px;text-align:center"><p id="qbRound"></p><div id="qbStatus" aria-live="polite" style="font-size:clamp(36px,10vw,76px);font-weight:900;margin:30px 0">READY</div><p id="qbQuestion" style="font-size:24px;min-height:70px"></p><div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px"><button class="btn" id="qbStart">START</button><button class="btn light" id="qbChange">질문 바꾸기</button><button class="btn light" id="qbPass">PASS</button><button class="btn light" id="qbSound">효과음 ON</button><button class="btn light" id="qbTest">미리 듣기</button><button class="btn light" id="qbReset">초기화</button></div></section></div>';
+ const q=['올해 가장 감사한 일은?','가장 좋아하는 음식은?','어릴 적 꿈은?','요즘 가장 즐거운 일은?','가보고 싶은 나라는?','가장 기억에 남는 여행은?','나를 웃게 하는 사람은?','좋아하는 성경 구절은?','최근 배운 것은?','하루 쉬면 무엇을 할까?','가장 좋아하는 계절은?','나의 작은 습관은?','올해 도전하고 싶은 것은?','가장 기억에 남는 선물은?','좋아하는 찬양은?','나에게 힘이 되는 말은?','가장 자신 있는 요리는?','어린 시절 별명은?','최근 읽은 책은?','나의 장점 하나는?','친구에게 듣고 싶은 말은?','다시 가고 싶은 장소는?','요즘 기도 제목은?','가장 좋아하는 취미는?','내가 존경하는 사람은?','함께 하고 싶은 활동은?','최근 웃었던 순간은?','새로 배우고 싶은 것은?','내년의 소망은?','오늘 함께한 사람들에게 한마디?'];
+ const $=id=>document.getElementById(id); const panel=$('qbPanel');let round=1,state='ready',timer=null,sound=true,ctx=null,bag=[];
+ function unlock(){try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume().catch(()=>{});}catch(e){}}
+ function boom(){if(!sound||!ctx)return;try{const n=ctx.createBuffer(1,ctx.sampleRate*.65,ctx.sampleRate),d=n.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=n;g.gain.value=.65;s.connect(g);g.connect(ctx.destination);s.start();}catch(e){}}
+ function draw(){if(!bag.length)bag=q.slice();return bag.splice(Math.floor(Math.random()*bag.length),1)[0];}
+ function render(){if(!panel.isConnected)return;$('qbRound').textContent='ROUND '+Math.min(round,17)+' / 17';$('qbStatus').textContent=state==='running'?'RUNNING':state==='stop'?'STOP!':state==='done'?'FINISH':'READY';panel.style.background=state==='stop'?'#a51d2d':'#17243b';$('qbStart').disabled=state==='running'||state==='done';$('qbStart').textContent=state==='stop'?'다음 라운드':'START';$('qbChange').disabled=state!=='stop';$('qbPass').disabled=state!=='stop';}
+ function next(){round++;state=round>17?'done':'ready';$('qbQuestion').textContent='';render();}
+ function start(){unlock();if(state==='stop'){next();if(state==='done')return;}if(state!=='ready')return;state='running';render();timer=setTimeout(()=>{if(!panel.isConnected||!ME||ME.role!=='관리자')return;state='stop';$('qbQuestion').textContent=draw();boom();render();},8000+Math.floor(Math.random()*17001));}
+ $('qbStart').onclick=start;$('qbChange').onclick=()=>{$('qbQuestion').textContent=draw();};$('qbPass').onclick=next;$('qbSound').onclick=()=>{sound=!sound;$('qbSound').textContent='효과음 '+(sound?'ON':'OFF');if(sound)unlock();};$('qbTest').onclick=()=>{unlock();boom();};$('qbReset').onclick=()=>{clearTimeout(timer);round=1;state='ready';bag=[];$('qbQuestion').textContent='';render();};$('qbBack').onclick=()=>{clearTimeout(timer);if(ctx)ctx.close().catch(()=>{});admin();};render();
+}
