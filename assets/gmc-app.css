@@ -2829,3 +2829,36 @@ html body #app > .container.ops-page .ops-table-wrap {
  #hrList .dir-unit-full{display:block}
  #hrList .dir-unit-full .dir-unit-meta{display:flex;justify-content:space-between;text-align:left;padding:4px 0;font-size:12px}
 }
+
+/* Impeccable: authenticated screens — contrast, touch targets and keyboard access. */
+.hero .search button{background:#80592b!important;color:#fff!important}
+.hero .search button:hover{background:#694722!important}
+.hero .search input:focus-visible{outline:2px solid #315b7a!important;outline-offset:-3px}
+.card p,.card .meta,.panel .meta,.container .title .meta,.archive-filters label{color:#536575}
+.card .tag{font-size:11px;line-height:1.35}
+.favorite-btn{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;padding:0;color:#536575;border-radius:8px}
+.favorite-btn:hover,.favorite-btn.active{color:#80592b;transform:none}
+.favorite-btn:focus-visible,.material-title-button:focus-visible{outline:2px solid #315b7a;outline-offset:2px}
+.material-title-button{display:inline-block;border:0;padding:0;background:transparent;color:inherit;font:inherit;text-align:left;line-height:inherit;overflow-wrap:anywhere}
+.material-title-button:hover{text-decoration:underline;text-underline-offset:3px}
+.archive-filters select,.archive-filters .filter-reset{min-height:40px}
+.org-branch-officer-field small,.org-summary-kpis small,.org-summary-kpis span,.org-mk-breakdown span,.org-summary-head>span,.org-summary-bottom p,.org-sabbatical-list span,.org-chart-line small,.org-chart-role{color:#536575}
+#opsContent .org-coordinator-card>.org-chart-line small,#opsContent .org-deputy-list .org-chart-role,#opsContent .org-research-group>h4 span{color:#536575!important}
+#opsContent .org-chart-role,#opsContent .org-branch-officer-field small{color:#536575!important}
+.org-summary-head small{color:#755124;font-size:11px}
+.hr-mode,.dir-arrow,.ops-table-tools span,.member-admin-tabs button,.member-panel-heading p,.member-form-note,.material-tabs button,.material-intro p,.category-picker-help,.file-help{color:#536575}
+.hr-mode.active,.member-admin-tabs button.active,.material-tabs button.active{color:#17344f}
+.ops-calendar-day.outside .ops-day-number{color:#617383}
+#opsContent .ops-event-chip{min-height:28px;padding:4px 5px;font-size:11px;line-height:1.3}
+#opsContent .ops-event-chip span{font-size:11px;line-height:1.3}
+#opsContent .ops-event-chip:focus-visible{outline:2px solid #315b7a;outline-offset:-2px}
+.admin-head p,.admin-card small{color:#536575}
+.admin-card .admin-icon{color:#80592b}
+.admin-page .admin-kicker,.pay-panel .admin-kicker,.admin-edit-head .admin-kicker{font-size:11px;color:#536575}
+.pay-field :is(input,select,textarea):focus-visible,.ops-table-tools input:focus-visible,.panel :is(#payListSearch,#payListStatus):focus-visible{outline:2px solid #315b7a;outline-offset:1px}
+@media(max-width:700px){
+ .favorite-btn{min-width:44px;min-height:44px}
+ .archive-filters select,.archive-filters .filter-reset{min-height:44px}
+ #opsContent .ops-event-chip{min-height:28px;padding:3px 2px;font-size:11px}
+ #opsContent .ops-event-chip span{font-size:11px;line-height:1.3}
+}

@@ -150,7 +150,7 @@ async function home(){
     <div class="eyebrow">GMC · MYANMAR MISSION</div>
     <h1>Mission Archive</h1>
     <p class="hero-description">미얀마 선교의 기록과 지식을 함께 보존하고 나누는 자료 아카이브입니다.</p>
-    <div class="search"><input id="q" lang="ko" inputmode="text" autocomplete="off" placeholder="자료 제목, 내용, 작성자 검색" onkeydown="if(event.key==='Enter')search()"><button onclick="search()">검색</button></div>
+    <div class="search"><input id="q" aria-label="자료 제목, 내용, 작성자 검색" lang="ko" inputmode="text" autocomplete="off" placeholder="자료 제목, 내용, 작성자 검색" onkeydown="if(event.key==='Enter')search()"><button onclick="search()">검색</button></div>
     <button class="category-toggle" id="categoryToggle" onclick="toggleCategories()"><span>카테고리</span><span class="arrow">⌄</span></button>
     <div class="category-panel" id="categoryPanel"><div class="category-bar" id="cats"></div></div>
     <div class="heroResult" id="heroResultCount">전체 자료를 불러오는 중...</div>
@@ -420,7 +420,7 @@ async function recentPage(){
     document.getElementById('recentCount').textContent=items.length+'개';
     const box=document.getElementById('recentCards');
     if(!items.length){box.innerHTML='<div class="panel favorite-empty"><b>최근 본 자료가 없습니다.</b><p>자료를 열어보면 여기에 최근 본 순서대로 표시됩니다.</p></div>';return}
-    box.innerHTML=items.map(m=>'<article class="card" style="cursor:pointer" onclick="openMaterialById(\''+E(m.id).replace(/'/g,"&#039;")+'\',\'\',this)"><div class="card-top"><div class="tag">'+E(m.category||'기타')+'</div><span class="meta">'+E(m.viewedAt||'')+'</span></div><h3>'+E(m.title||'제목 없음')+'</h3><p>'+E(m.description||'')+'</p><div class="meta">'+E(m.author||'')+(m.year?' · '+E(m.year):'')+' · 조회 '+Number(m.views||0)+'</div></article>').join('');
+    box.innerHTML=items.map(m=>'<article class="card" style="cursor:pointer" onclick="openMaterialById(\''+E(m.id).replace(/'/g,"&#039;")+'\',\'\',this)"><div class="card-top"><div class="tag">'+E(m.category||'기타')+'</div><span class="meta">'+E(m.viewedAt||'')+'</span></div><h3><button type="button" class="material-title-button">'+E(m.title||'제목 없음')+'</button></h3><p>'+E(m.description||'')+'</p><div class="meta">'+E(m.author||'')+(m.year?' · '+E(m.year):'')+' · 조회 '+Number(m.views||0)+'</div></article>').join('');
   }catch(e){document.getElementById('recentCards').innerHTML='<div class="notice error">'+E(e.message)+'</div>'}
 }
 async function loadFavorites(){
@@ -428,7 +428,7 @@ async function loadFavorites(){
 }
 async function toggleFavorite(id,btn){
   if(!ME)return alert('로그인이 필요합니다.');
-  try{if(FAVS.has(String(id))){await A('removeFavorite',[T,id]);FAVS.delete(String(id))}else{await A('addFavorite',[T,id]);FAVS.add(String(id))}const active=FAVS.has(String(id));if(btn){btn.textContent=active?'★':'☆';btn.classList.toggle('active',active);btn.title=active?'내 보관함에서 제거':'내 보관함에 저장'}}catch(e){alert(e.message||'저장 처리 중 오류가 발생했습니다.')}
+  try{if(FAVS.has(String(id))){await A('removeFavorite',[T,id]);FAVS.delete(String(id))}else{await A('addFavorite',[T,id]);FAVS.add(String(id))}const active=FAVS.has(String(id));if(btn){btn.textContent=active?'★':'☆';btn.classList.toggle('active',active);btn.title=active?'내 보관함에서 제거':'내 보관함에 저장';btn.setAttribute('aria-label',btn.title);btn.setAttribute('aria-pressed',String(active))}}catch(e){alert(e.message||'저장 처리 중 오류가 발생했습니다.')}
 }
 async function myPage(){
   nav('saved');
@@ -448,10 +448,10 @@ async function switchMyMaterialTab(tab){
     if(tab==='favorite'){
       FAVS=new Set((d.ids||[]).map(String));
       if(!items.length){box.innerHTML='<div class="panel favorite-empty"><b>보관한 자료가 없습니다.</b><p>마음에 드는 자료의 ☆를 눌러 내 보관함에 저장해보세요.</p></div>';return}
-      box.innerHTML=items.map(m=>'<article class="card" style="cursor:pointer" onclick="openMaterialById(\''+E(m.id).replace(/'/g,"&#039;")+'\',\'\',this)"><div class="card-top"><div class="tag">'+E(m.category||'기타')+'</div><button class="favorite-btn active" title="내 보관함에서 제거" onclick="event.stopPropagation();toggleFavorite(\''+E(m.id).replace(/'/g,"&#039;")+'\',this).then(()=>switchMyMaterialTab(\'favorite\'))">★</button></div><h3>'+E(m.title||'제목 없음')+'</h3><p>'+E(m.description||'')+'</p><div class="meta">'+E(m.author||'')+(m.year?' · '+E(m.year):'')+' · 조회 '+Number(m.views||0)+'</div></article>').join('');
+      box.innerHTML=items.map(m=>'<article class="card" style="cursor:pointer" onclick="openMaterialById(\''+E(m.id).replace(/'/g,"&#039;")+'\',\'\',this)"><div class="card-top"><div class="tag">'+E(m.category||'기타')+'</div><button class="favorite-btn active" type="button" aria-label="내 보관함에서 제거" aria-pressed="true" title="내 보관함에서 제거" onclick="event.stopPropagation();toggleFavorite(\''+E(m.id).replace(/'/g,"&#039;")+'\',this).then(()=>switchMyMaterialTab(\'favorite\'))">★</button></div><h3><button type="button" class="material-title-button">'+E(m.title||'제목 없음')+'</button></h3><p>'+E(m.description||'')+'</p><div class="meta">'+E(m.author||'')+(m.year?' · '+E(m.year):'')+' · 조회 '+Number(m.views||0)+'</div></article>').join('');
     }else{
       if(!items.length){box.innerHTML='<div class="panel favorite-empty"><b>최근 본 자료가 없습니다.</b><p>자료를 열어보면 여기에 최근 본 순서대로 표시됩니다.</p></div>';return}
-      box.innerHTML=items.map(m=>'<article class="card" style="cursor:pointer" onclick="openMaterialById(\''+E(m.id).replace(/'/g,"&#039;")+'\',\'\',this)"><div class="card-top"><div class="tag">'+E(m.category||'기타')+'</div><span class="meta">'+E(m.viewedAt||'')+'</span></div><h3>'+E(m.title||'제목 없음')+'</h3><p>'+E(m.description||'')+'</p><div class="meta">'+E(m.author||'')+(m.year?' · '+E(m.year):'')+' · 조회 '+Number(m.views||0)+'</div></article>').join('');
+      box.innerHTML=items.map(m=>'<article class="card" style="cursor:pointer" onclick="openMaterialById(\''+E(m.id).replace(/'/g,"&#039;")+'\',\'\',this)"><div class="card-top"><div class="tag">'+E(m.category||'기타')+'</div><span class="meta">'+E(m.viewedAt||'')+'</span></div><h3><button type="button" class="material-title-button">'+E(m.title||'제목 없음')+'</button></h3><p>'+E(m.description||'')+'</p><div class="meta">'+E(m.author||'')+(m.year?' · '+E(m.year):'')+' · 조회 '+Number(m.views||0)+'</div></article>').join('');
     }
   }catch(e){box.innerHTML='<div class="notice error">'+E(e.message)+'</div>'}
 }
@@ -559,8 +559,8 @@ async function search(category, restoring=false){
     if(!items.length){cards.innerHTML='<div class="notice">조건에 맞는 자료가 없습니다. 필터를 바꾸거나 초기화해 보세요.</div>';return}
     cards.innerHTML=items.map(m=>`
       <article class="card" style="cursor:pointer" onclick="openMaterialById('${E(m.id||m.materialId||m.ID||'').replace(/'/g,"&#039;")}','${E(m.url||m.viewUrl||m.driveUrl||m.webViewLink||'').replace(/'/g,"&#039;")}',this)">
-        <div class="card-top"><div class="tag">${E(m.category||'기타')}</div><button class="favorite-btn ${FAVS.has(String(m.id||m.materialId||m.ID||''))?'active':''}" title="${FAVS.has(String(m.id||m.materialId||m.ID||''))?'내 보관함에서 제거':'내 보관함에 저장'}" onclick="event.stopPropagation();toggleFavorite('${E(m.id||m.materialId||m.ID||'').replace(/'/g,"&#039;")}',this)">${FAVS.has(String(m.id||m.materialId||m.ID||''))?'★':'☆'}</button></div>
-        <h3>${E(m.title||m.name||'제목 없음')}</h3>
+        <div class="card-top"><div class="tag">${E(m.category||'기타')}</div><button class="favorite-btn ${FAVS.has(String(m.id||m.materialId||m.ID||''))?'active':''}" type="button" aria-label="${FAVS.has(String(m.id||m.materialId||m.ID||''))?'내 보관함에서 제거':'내 보관함에 저장'}" aria-pressed="${FAVS.has(String(m.id||m.materialId||m.ID||''))}" title="${FAVS.has(String(m.id||m.materialId||m.ID||''))?'내 보관함에서 제거':'내 보관함에 저장'}" onclick="event.stopPropagation();toggleFavorite('${E(m.id||m.materialId||m.ID||'').replace(/'/g,"&#039;")}',this)">${FAVS.has(String(m.id||m.materialId||m.ID||''))?'★':'☆'}</button></div>
+        <h3><button type="button" class="material-title-button">${E(m.title||m.name||'제목 없음')}</button></h3>
         <p>${E(m.description||m.content||'')}</p>
         <div class="meta">${E(m.author||m.writer||'')} ${m.year?'· '+E(m.year):''} · 조회 ${Number(m.views||0)} · 댓글 ${Number(m.commentCount||0)}</div>
       </article>`).join('');
@@ -1321,7 +1321,7 @@ function opsRenderEventCalendar(updateResults=false){
  const currentSearch=document.getElementById('opsEventSearch')?.value||'';
  const events=opsEventData(),months=['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
  const title=OPS_EVENT_VIEW==='year'?OPS_EVENT_YEAR+'년':OPS_EVENT_YEAR+'년 '+(OPS_EVENT_MONTH+1)+'월';
- const nav='<div class="ops-event-toolbar"><div class="ops-event-nav"><button class="btn light" onclick="opsEventShift(-1)">‹</button><strong>'+title+'</strong><button class="btn light" onclick="opsEventShift(1)">›</button><button class="btn light" onclick="opsEventGoToday()">오늘</button></div><div class="ops-event-actions"><div class="ops-event-views"><button class="btn '+(OPS_EVENT_VIEW==='year'?'':'light')+'" onclick="opsEventSetView(\'year\')">연간</button><button class="btn '+(OPS_EVENT_VIEW==='month'?'':'light')+'" onclick="opsEventSetView(\'month\')">월간</button></div><button class="btn light" onclick="opsOpenTab(\'행사관리\')">새로고침</button><button class="btn" onclick="opsOpenForm()">＋ 행사 등록</button></div></div>';
+ const nav='<div class="ops-event-toolbar"><div class="ops-event-nav"><button class="btn light" type="button" aria-label="이전 기간" onclick="opsEventShift(-1)">‹</button><strong>'+title+'</strong><button class="btn light" type="button" aria-label="다음 기간" onclick="opsEventShift(1)">›</button><button class="btn light" onclick="opsEventGoToday()">오늘</button></div><div class="ops-event-actions"><div class="ops-event-views"><button class="btn '+(OPS_EVENT_VIEW==='year'?'':'light')+'" onclick="opsEventSetView(\'year\')">연간</button><button class="btn '+(OPS_EVENT_VIEW==='month'?'':'light')+'" onclick="opsEventSetView(\'month\')">월간</button></div><button class="btn light" onclick="opsOpenTab(\'행사관리\')">새로고침</button><button class="btn" onclick="opsOpenForm()">＋ 행사 등록</button></div></div>';
  const search='<div class="ops-table-tools"><input id="opsEventSearch" type="search" value="'+E(currentSearch)+'" aria-label="행사 검색" placeholder="행사명·장소·담당 검색" oninput="opsRenderEventCalendar(true)"><span id="opsEventCount"></span></div>';
  const query=currentSearch.trim().toLowerCase();
  const filtered=events.filter(e=>[e.name,e.time,e.place,e.owner,e.status].join(' ').toLowerCase().includes(query));
@@ -1458,7 +1458,7 @@ function opsRenderTable(){
   content.innerHTML=
     orgNav+'<div class="ops-section-head"><div><h3>'+E(OPS_CURRENT_TAB==='지부현황'?'지부 현황':OPS_CURRENT_TAB)+'</h3></div>'+
     '<div class="ops-head-actions">'+((OPS_CURRENT_TAB==='회원명단'||OPS_CURRENT_TAB==='MK 명단')?'<button class="btn light" onclick="opsRenderHR()">← 회원관리</button>':'')+'<button class="btn" onclick="opsOpenForm()">＋ '+(isMK?'MK 등록':'항목 추가')+'</button></div></div>'+
-    (isMK?'<div class="ops-mk-filters"><input id="opsSearch" type="search" placeholder="MK 이름 또는 부모 선교사 검색" oninput="opsFilterRows()"><select id="opsMkBranch" onchange="opsFilterRows()"><option value="">전체 지부</option>'+[...new Set(rows.map(r=>String(r.values[1]||"").trim()).filter(Boolean))].sort().map(v=>'<option value="'+E(v)+'">'+E(v)+'</option>').join('')+'</select><select id="opsMkResidence" onchange="opsFilterRows()"><option value="">전체 거주 상태</option><option value="O">미얀마 거주</option><option value="X">해외 거주</option></select><select id="opsMkYear" onchange="opsFilterRows()"><option value="">전체 출생연도</option>'+[...new Set(rows.map(r=>String(r.values[5]||"").trim()).filter(v=>v.length===4&&Number(v)>1900))].sort((a,b)=>Number(b)-Number(a)).map(v=>'<option value="'+E(v)+'">'+E(v)+'</option>').join('')+'</select><button type="button" class="btn light" onclick="opsResetMkFilters()">초기화</button><span id="opsRowCount">'+rows.length+'명</span></div>':'<div class="ops-table-tools"><input id="opsSearch" type="search" placeholder="항목 내용 검색" oninput="opsFilterRows()"><span id="opsRowCount">'+rows.length+'명</span></div>')+
+    (isMK?'<div class="ops-mk-filters"><input id="opsSearch" type="search" aria-label="MK 이름 또는 부모 선교사 검색" placeholder="MK 이름 또는 부모 선교사 검색" oninput="opsFilterRows()"><select id="opsMkBranch" onchange="opsFilterRows()"><option value="">전체 지부</option>'+[...new Set(rows.map(r=>String(r.values[1]||"").trim()).filter(Boolean))].sort().map(v=>'<option value="'+E(v)+'">'+E(v)+'</option>').join('')+'</select><select id="opsMkResidence" onchange="opsFilterRows()"><option value="">전체 거주 상태</option><option value="O">미얀마 거주</option><option value="X">해외 거주</option></select><select id="opsMkYear" onchange="opsFilterRows()"><option value="">전체 출생연도</option>'+[...new Set(rows.map(r=>String(r.values[5]||"").trim()).filter(v=>v.length===4&&Number(v)>1900))].sort((a,b)=>Number(b)-Number(a)).map(v=>'<option value="'+E(v)+'">'+E(v)+'</option>').join('')+'</select><button type="button" class="btn light" onclick="opsResetMkFilters()">초기화</button><span id="opsRowCount">'+rows.length+'명</span></div>':'<div class="ops-table-tools"><input id="opsSearch" type="search" aria-label="항목 내용 검색" placeholder="항목 내용 검색" oninput="opsFilterRows()"><span id="opsRowCount">'+rows.length+'명</span></div>')+
     '<div class="ops-table-wrap'+(isMK?' ops-mk-table-wrap':OPS_CURRENT_TAB==='업무관리'?' ops-task-table-wrap':OPS_CURRENT_TAB==='사무실 비품대장'?' ops-inventory-table-wrap':OPS_CURRENT_TAB==='운영위원회'?' ops-committee-table-wrap':'')+'"><table class="ops-table"><thead><tr>'+headers.map(h=>'<th>'+E(h)+'</th>').join('')+'<th class="ops-actions-head">관리</th></tr></thead><tbody id="opsRows">'+opsRowsHtml(rows)+'</tbody></table></div>'+
     (!rows.length?'<div class="ops-empty-inline">등록된 MK가 없습니다. <b>MK 등록</b>을 눌러 첫 자료를 입력하세요.</div>':'');
 }
@@ -1507,7 +1507,7 @@ async function opsPaymentList(){
   const d=await A('opsListRows',[T,'결제 요청서']),rows=(d.records||[]).slice().reverse();
   window.__gmcPaySavedRows=rows;
   c.innerHTML='<div class="ops-section-head"><div><h3>재정 목록</h3></div><button class="btn" type="button" onclick="opsPaymentRequest()">새 재정 요청</button></div>'+
-   '<div class="panel" style="margin-top:14px;padding:14px"><div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><input id="payListSearch" placeholder="요청자, 소속, 요청일 검색" oninput="opsPayFilterList()" style="flex:1;min-width:190px;padding:10px;border:1px solid var(--line);border-radius:8px"><select id="payListStatus" onchange="opsPayFilterList()" style="padding:10px;border:1px solid var(--line);border-radius:8px"><option value="">전체 상태</option><option>접수</option><option>검토 중</option><option>지급 완료</option><option>반려</option></select></div><div id="payListTable">'+opsPayListTable(rows)+'</div></div>';
+   '<div class="panel" style="margin-top:14px;padding:14px"><div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><input id="payListSearch" aria-label="요청자, 소속, 요청일 검색" placeholder="요청자, 소속, 요청일 검색" oninput="opsPayFilterList()" style="flex:1;min-width:190px;padding:10px;border:1px solid var(--line);border-radius:8px"><select id="payListStatus" aria-label="재정 요청 상태" onchange="opsPayFilterList()" style="padding:10px;border:1px solid var(--line);border-radius:8px"><option value="">전체 상태</option><option>접수</option><option>검토 중</option><option>지급 완료</option><option>반려</option></select></div><div id="payListTable">'+opsPayListTable(rows)+'</div></div>';
  }catch(e){c.innerHTML='<div class="notice error">재정 목록을 불러오지 못했습니다: '+E(e.message)+'</div><button class="btn light" onclick="opsPaymentList()">다시 시도</button>';}
 }
 function opsPayListTable(rows){
@@ -1565,7 +1565,7 @@ function opsPaymentRequest(){
   '.pay-paper{width:100%;max-width:560px;margin:auto;background:#fff;box-shadow:0 3px 14px #102b4418;padding:42px 24px 32px;color:#172c40}'+
   '.pay-signs{display:grid;grid-template-columns:1fr 1fr;border:1px solid #233b52;margin:18px 0}'+
   '.pay-sign{min-height:82px;text-align:center;border-right:1px solid #233b52}.pay-sign:last-child{border:0}'+
-  '.pay-sign b{display:block;background:#203b56;color:#fff;padding:7px;font-size:12px}.pay-sign span{display:block;padding:21px 4px;color:#8a9299;font-size:11px}'+
+  '.pay-sign b{display:block;background:#203b56;color:#fff;padding:7px;font-size:12px}.pay-sign span{display:block;padding:21px 4px;color:#536575;font-size:11px}'+
   '.pay-paper table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px;margin:0}'+
   '.pay-paper th,.pay-paper td{border:1px solid #d6dee5;padding:8px 8px;text-align:left;vertical-align:middle;overflow-wrap:anywhere;line-height:1.55}'+
   '.pay-paper th{background:#f0f3f6;font-weight:700;color:#29445c}'+
@@ -1582,10 +1582,10 @@ function opsPaymentRequest(){
   '<div class="pay-wrap"><section class="pay-panel">'+
   '<div class="admin-kicker">FINANCE DOCUMENT</div><h3>재정 요청 정보 입력</h3>'+
   '<div class="pay-fields">'+
-  '<div class="pay-field"><label>요청일</label><input id="payDate" type="date" value="'+date+'" oninput="opsPayPreview()"></div>'+
-  '<div class="pay-field"><label>요청자</label><input id="payName" placeholder="성명" oninput="opsPayPreview()"></div>'+
-  '<div class="pay-field"><label>소속 / 부서</label><input id="payDept" placeholder="지부 또는 부서" oninput="opsPayPreview()"></div>'+
-  '<div class="pay-field"><label>연락처</label><input id="payPhone" placeholder="연락처" oninput="opsPayPreview()"></div>'+
+  '<div class="pay-field"><label for="payDate">요청일</label><input id="payDate" type="date" value="'+date+'" oninput="opsPayPreview()"></div>'+
+  '<div class="pay-field"><label for="payName">요청자</label><input id="payName" placeholder="성명" oninput="opsPayPreview()"></div>'+
+  '<div class="pay-field"><label for="payDept">소속 / 부서</label><input id="payDept" placeholder="지부 또는 부서" oninput="opsPayPreview()"></div>'+
+  '<div class="pay-field"><label for="payPhone">연락처</label><input id="payPhone" placeholder="연락처" oninput="opsPayPreview()"></div>'+
   '<div class="pay-field full" style="border-top:1px solid #e0e7ed;padding-top:12px"><strong style="font-size:13px;color:#17344f">행사 정보</strong></div>'+
   '<div class="pay-field full"><label for="payEventTitle">행사제목</label><input id="payEventTitle" placeholder="행사 또는 사역 제목" oninput="opsPayPreview()"></div>'+
   '<div class="pay-field full"><label for="payEventDateTime">일시</label><input id="payEventDateTime" placeholder="예: 2026-12-08 ~ 12-10 / 10:00" oninput="opsPayPreview()"></div>'+
@@ -1593,8 +1593,8 @@ function opsPaymentRequest(){
   '<div class="pay-field"><label for="payEventParticipants">참가인원</label><input id="payEventParticipants" type="number" min="0" step="1" inputmode="numeric" placeholder="명" oninput="opsPayPreview()"></div>'+
   '<div class="pay-field full" style="border-top:1px solid #e0e7ed;padding-top:12px"><label>통화별 수령 방법</label><div class="pay-payout-grid">'+opsPayPayoutEditor('MMK','미얀마 짯 (MMK)')+opsPayPayoutEditor('KRW','한국 원화 (KRW)')+'</div></div>'+
   '<div class="pay-field full"><label>요청 항목</label><div id="payItems" class="pay-items"></div><button type="button" class="pay-add" onclick="opsPayAddItem()">＋ 요청 항목 추가</button></div>'+
-  '<div class="pay-field full"><label>첨부 자료</label><input id="payAttach" placeholder="견적서, 영수증 등 (선택)" oninput="opsPayPreview()"></div>'+
-  '<div class="pay-field full"><label>비고</label><textarea id="payNote" rows="2" placeholder="추가 전달 사항" oninput="opsPayPreview()"></textarea></div>'+
+  '<div class="pay-field full"><label for="payAttach">첨부 자료</label><input id="payAttach" placeholder="견적서, 영수증 등 (선택)" oninput="opsPayPreview()"></div>'+
+  '<div class="pay-field full"><label for="payNote">비고</label><textarea id="payNote" rows="2" placeholder="추가 전달 사항" oninput="opsPayPreview()"></textarea></div>'+
   '</div><div class="pay-actions"><button class="btn" type="button" onclick="opsPaySave()">요청서 저장</button><button class="btn light" type="button" onclick="opsPayDownload()">이미지 다운로드</button><button class="btn light" type="button" onclick="opsPayShare()">카카오톡 공유</button></div><div id="paySavedList" class="pay-saved-list" hidden></div>'+
   ''+
   '</section><section class="pay-panel"><div class="admin-kicker">LIVE PREVIEW</div><h3>재정 요청서 미리보기</h3><div class="pay-preview"><div class="pay-paper" id="payPaper"></div></div></section></div>';
@@ -1642,9 +1642,9 @@ function opsPayRenderItems(){
   const box=document.getElementById('payItems');if(!box)return;
   box.innerHTML=(window.__gmcPayItems||[]).map((item,i)=>
     '<div class="pay-item"><div class="pay-item-head"><span>항목 '+(i+1)+'</span><button type="button" class="pay-remove" onclick="opsPayRemoveItem('+item.id+')">삭제</button></div>'+
-    '<div class="pay-item-grid"><div class="pay-desc"><label>요청 내용</label><input data-pay-id="'+item.id+'" data-pay-field="description" value="'+E(item.description)+'" placeholder="예: 교통비, 물품 구입" oninput="opsPayItemChanged(this)"></div>'+
-    '<div><label>금액</label><input data-pay-id="'+item.id+'" data-pay-field="amount" value="'+E(item.amount)+'" inputmode="decimal" placeholder="금액" oninput="opsPayItemChanged(this)"></div>'+
-    '<div><label>통화</label><select data-pay-id="'+item.id+'" data-pay-field="currency" onchange="opsPayItemChanged(this)"><option value="MMK" '+(item.currency==='MMK'?'selected':'')+'>MMK 짯</option><option value="KRW" '+(item.currency==='KRW'?'selected':'')+'>KRW 원</option></select></div></div></div>'
+    '<div class="pay-item-grid"><div class="pay-desc"><label>요청 내용</label><input aria-label="요청 항목 '+(i+1)+' 내용" data-pay-id="'+item.id+'" data-pay-field="description" value="'+E(item.description)+'" placeholder="예: 교통비, 물품 구입" oninput="opsPayItemChanged(this)"></div>'+
+    '<div><label>금액</label><input aria-label="요청 항목 '+(i+1)+' 금액" data-pay-id="'+item.id+'" data-pay-field="amount" value="'+E(item.amount)+'" inputmode="decimal" placeholder="금액" oninput="opsPayItemChanged(this)"></div>'+
+    '<div><label>통화</label><select aria-label="요청 항목 '+(i+1)+' 통화" data-pay-id="'+item.id+'" data-pay-field="currency" onchange="opsPayItemChanged(this)"><option value="MMK" '+(item.currency==='MMK'?'selected':'')+'>MMK 짯</option><option value="KRW" '+(item.currency==='KRW'?'selected':'')+'>KRW 원</option></select></div></div></div>'
   ).join('');
 }
 function opsPayItemChanged(el){
@@ -1653,7 +1653,7 @@ function opsPayItemChanged(el){
 }
 function opsPayVal(id){return document.getElementById(id)?.value?.trim()||'';}
 function opsPayPayoutEditor(currency,label){
-  return '<div class="pay-payout"><strong>'+label+'</strong><label>받는 방법</label><select id="payMethod_'+currency+'" onchange="opsPayPayoutChanged(\''+currency+'\')"><option value="현금">현금</option><option value="페이">페이</option><option value="은행 송금">은행 송금</option></select><div id="payPayoutDetails_'+currency+'" hidden><label id="payProviderLabel_'+currency+'">페이 종류 (선택)</label><input id="payProvider_'+currency+'" placeholder="예: KBZPay" oninput="opsPayPreview()"><label id="payReceiverLabel_'+currency+'">페이 수령 번호</label><input id="payReceiverNumber_'+currency+'" placeholder="번호 입력" oninput="opsPayPreview()"></div></div>';
+  return '<div class="pay-payout"><strong>'+label+'</strong><label for="payMethod_'+currency+'">받는 방법</label><select id="payMethod_'+currency+'" onchange="opsPayPayoutChanged(\''+currency+'\')"><option value="현금">현금</option><option value="페이">페이</option><option value="은행 송금">은행 송금</option></select><div id="payPayoutDetails_'+currency+'" hidden><label for="payProvider_'+currency+'" id="payProviderLabel_'+currency+'">페이 종류 (선택)</label><input id="payProvider_'+currency+'" placeholder="예: KBZPay" oninput="opsPayPreview()"><label for="payReceiverNumber_'+currency+'" id="payReceiverLabel_'+currency+'">페이 수령 번호</label><input id="payReceiverNumber_'+currency+'" placeholder="번호 입력" oninput="opsPayPreview()"></div></div>';
 }
 function opsPayMethodChanged(){opsPayPayoutChanged('MMK');opsPayPayoutChanged('KRW');}
 function opsPayPayoutChanged(currency){
