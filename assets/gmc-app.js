@@ -63,14 +63,14 @@ function loginPage(message='',kind='error'){
   document.getElementById('app').innerHTML=`
     <div class="login"><div class="loginbox">
       <h1>자료실 로그인</h1><p class="login-help">계정 관련은 행정간사에게 문의해주세요.</p>
-      ${message?`<div class="notice ${kind==='ok'?'ok':'error'}">${E(message)}</div>`:''}
+      ${message?`<div class="notice ${kind==='ok'?'ok':'error'}" role="${kind==='ok'?'status':'alert'}">${E(message)}</div>`:''}
       <form class="form" onsubmit="event.preventDefault();login()">
-        <label>아이디</label><input id="username" autocomplete="username" required>
-        <label>비밀번호</label><input id="password" type="password" autocomplete="current-password" required>
+        <label for="username">아이디</label><input id="username" autocomplete="username" required>
+        <label for="password">비밀번호</label><input id="password" type="password" autocomplete="current-password" required>
         <button class="btn" style="width:100%;margin-top:18px" id="loginBtn">로그인</button>
         <button class="password-help-link" type="button" onclick="forgotPasswordPage()">비밀번호를 잊으셨나요?</button>
       </form>
-      <a href="https://drive.google.com/file/d/1vURFweEXptDVZ24329UCrKi2wv8_szYE/view?usp=drivesdk" target="_blank" rel="noopener" style="display:block;text-align:center;margin-top:18px;color:#17344f;font-size:12px;font-weight:700;text-decoration:none">사용자 매뉴얼 보기</a>
+      <a href="https://drive.google.com/file/d/1vURFweEXptDVZ24329UCrKi2wv8_szYE/view?usp=drivesdk" target="_blank" rel="noopener" class="login-manual-link">사용자 매뉴얼 보기</a>
     </div></div>`;
   setTimeout(()=>document.getElementById('username')?.focus(),50);
 }
@@ -81,8 +81,8 @@ function forgotPasswordPage(message=''){
     <h1>비밀번호 찾기</h1><p class="login-help">첫 로그인 때 등록한 이메일로 재설정 링크를 보내드립니다.</p>
     ${message?`<div class="notice ok">${E(message)}</div>`:''}
     <form class="form" onsubmit="event.preventDefault();requestPasswordRecovery()">
-      <label>아이디</label><input id="recoveryUsername" autocomplete="username" required>
-      <label>등록 이메일</label><input id="recoveryRequestEmail" type="email" autocomplete="email" required>
+      <label for="recoveryUsername">아이디</label><input id="recoveryUsername" autocomplete="username" required>
+      <label for="recoveryRequestEmail">등록 이메일</label><input id="recoveryRequestEmail" type="email" autocomplete="email" required>
       <button id="recoveryRequestBtn" class="btn" type="submit" style="width:100%;margin-top:18px">재설정 메일 보내기</button>
       <button class="password-help-link" type="button" onclick="loginPage()">로그인으로 돌아가기</button>
     </form></div></div>`;
@@ -112,8 +112,8 @@ function recoveryPasswordPage(token){
   document.getElementById('app').innerHTML=`<div class="login"><div class="loginbox">
     <h1>새 비밀번호 설정</h1><p class="login-help">사용할 새 비밀번호를 입력해 주세요.</p>
     <form class="form" onsubmit="event.preventDefault();completePasswordRecovery()">
-      <label>새 비밀번호</label><input id="recoveryNewPassword" type="password" minlength="6" autocomplete="new-password" required>
-      <label>새 비밀번호 확인</label><input id="recoveryNewPassword2" type="password" minlength="6" autocomplete="new-password" required>
+      <label for="recoveryNewPassword">새 비밀번호</label><input id="recoveryNewPassword" type="password" minlength="6" autocomplete="new-password" required>
+      <label for="recoveryNewPassword2">새 비밀번호 확인</label><input id="recoveryNewPassword2" type="password" minlength="6" autocomplete="new-password" required>
       <button id="recoveryCompleteBtn" class="btn" type="submit" style="width:100%;margin-top:18px">비밀번호 변경</button>
     </form></div></div>`;
 }
