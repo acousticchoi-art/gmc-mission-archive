@@ -2858,6 +2858,7 @@ html body #app > .container.ops-page .ops-table-wrap {
 .pay-field :is(input,select,textarea):focus-visible,.ops-table-tools input:focus-visible,.panel :is(#payListSearch,#payListStatus):focus-visible{outline:2px solid #315b7a;outline-offset:1px}
 @media(max-width:700px){
  .favorite-btn{min-width:44px;min-height:44px}
+ .material-title-button{min-height:28px}
  .archive-filters select,.archive-filters .filter-reset{min-height:44px}
  #opsContent .ops-event-chip{min-height:28px;padding:3px 2px;font-size:11px}
  #opsContent .ops-event-chip span{font-size:11px;line-height:1.3}

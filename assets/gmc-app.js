@@ -1528,6 +1528,7 @@ async function opsPayOpenSavedFromList(rowNumber){
 
 function opsPaymentRequest(){
   if(!ME||ME.role!=='관리자')return;
+  opsCollapseMenuOnMobile();
   OPS_CURRENT_TAB='결제 요청서';OPS_EDIT_ROW=null;
   document.querySelectorAll('.ops-tab').forEach(b=>b.classList.toggle('active',b.textContent.trim()==='재정 요청서'));
   const c=document.getElementById('opsContent');if(!c)return;
