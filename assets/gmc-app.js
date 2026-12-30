@@ -645,6 +645,48 @@ async function opsDashboard(selected){
   }
 }
 
+// Operational unit key: branch + unit number, not a family-link ID.
+function opsMembershipSummary(section){
+  const headers=section?.headers||[], records=section?.records||[];
+  const nameIndex=headers.findIndex(h=>/성명|^이름$/.test(String(h||'')));
+  const branchIndex=hrBranchIndex(headers),unitIndex=headers.findIndex(h=>/유닛/.test(String(h||'')));
+  const areaIndex=headers.findIndex(h=>/사역지역|사역 지역|^선교사역$/.test(String(h||'')));
+  const valid=nameIndex>=0&&branchIndex>=0&&unitIndex>=0;
+  const groups=new Map(), units=new Map();
+  let totalMembers=0,missingUnits=0;
+  if(valid)for(const row of records){
+    const v=row.values||[],name=String(v[nameIndex]??'').trim();if(!name)continue;
+    totalMembers++;
+    const branch=String(v[branchIndex]??'').normalize('NFC').trim()||'미분류',unit=String(v[unitIndex]??'').trim();
+    if(!groups.has(branch))groups.set(branch,{branch,members:0,units:0,missing:0});
+    const g=groups.get(branch);g.members++;
+    if(!unit){g.missing++;missingUnits++;continue;}
+    const key=JSON.stringify([branch,unit]);
+    if(!units.has(key)){units.set(key,{branch,unit,areas:new Set()});g.units++;}
+    const area=String(areaIndex>=0?v[areaIndex]??'':'').trim();
+    if(area)units.get(key).areas.add(area==='뻐때인'?'뻐떼인':area);
+  }
+  const empty=branch=>({branch,members:0,units:0,missing:0});
+  const regular=['1지부','2지부','3지부','4지부','5지부'].map(b=>groups.get(b)||empty(b));
+  const regularTotal=regular.reduce((a,b)=>({members:a.members+b.members,units:a.units+b.units,missing:a.missing+b.missing}),{members:0,units:0,missing:0});
+  const trainee=groups.get('수습선교사')||empty('수습선교사'),leave=groups.get('휴직')||empty('휴직');
+  const other=[...groups.values()].filter(g=>!regular.some(r=>r.branch===g.branch)&&g.branch!=='수습선교사'&&g.branch!=='휴직');
+  const regionUnits=new Map();
+  for(const u of units.values()){
+    const area=u.areas.size===1?[...u.areas][0]:u.areas.size>1?'복수 지역':'미기재';
+    regionUnits.set(area,(regionUnits.get(area)||0)+1);
+  }
+  return {valid,totalMembers:valid?totalMembers:Number(section?.count||0),totalUnits:units.size,missingUnits,regular,regularTotal,trainee,leave,other,groups,regionUnits};
+}
+function opsMembershipBreakdown(s){
+  if(!s.valid)return '<p class="ops-membership-unavailable">회원명단의 소속·유닛 열을 확인할 수 없어 구분별 집계를 표시하지 않습니다.</p>';
+  const count=r=>'<strong>'+Number(r.members||0).toLocaleString()+'명</strong><span>'+r.units+'유닛</span>';
+  const categories=[{name:'1–5지부',className:'regular',...s.regularTotal},{name:'수습선교사',className:'trainee',...s.trainee},{name:'휴직',className:'leave',...s.leave},...s.other.map(g=>({name:g.branch,className:'other',...g}))];
+  return '<section class="ops-membership" aria-label="소속별 회원 현황"><div class="ops-membership-heading"><h4>소속별 현황</h4><small>전체에 수습선교사·휴직 포함</small></div><div class="ops-membership-categories">'+categories.map(c=>'<article class="ops-membership-category '+c.className+'"><small>'+E(c.name)+'</small><div>'+count(c)+'</div></article>').join('')+'</div>'+
+    '<div class="ops-membership-branches">'+s.regular.map(g=>'<div><b>'+E(g.branch)+'</b>'+count(g)+'</div>').join('')+'</div>'+
+    (s.missingUnits?'<p class="ops-membership-warning">유닛번호 미등록 '+s.missingUnits+'명은 회원 수에 포함되며 유닛 수에서는 제외됩니다.</p>':'')+'</section>';
+}
+
 async function opsRenderOverview(){
   if(!ME||ME.role!=='관리자')return;
   OPS_CURRENT_TAB='운영현황';
@@ -658,15 +700,16 @@ async function opsRenderOverview(){
     const sections=r.sections||[];
     const get=n=>sections.find(x=>x.name===n)||{name:n,headers:[],records:[],count:0};
     const member=get('회원명단'),mk=get('MK 명단'),branches=get('지부현황'),events=get('행사관리'),reservations=get('사무실 예약'),tasks=get('업무관리'),committee=get('운영위원회'),assets=get('사무실 비품대장');
+    const membership=opsMembershipSummary(member);
     const kpis=[
-      {label:'전체 회원',value:member.count,sub:'회원명단',tab:'회원명단',icon:'01'},
+      {label:'전체 회원',value:membership.totalMembers,sub:membership.valid?membership.totalUnits+'유닛 · 수습/휴직 포함':'회원명단',tab:'회원명단',icon:'01'},
       {label:'MK 명단',value:mk.count,sub:'등록된 MK',tab:'MK 명단',icon:'02'},
-      {label:'지부',value:branches.count,sub:'등록된 지부',tab:'지부현황',icon:'03'},
+      {label:'지부',value:branches.records.filter(r=>r.values?.some(v=>/^[1-5]지부$/.test(String(v??'').trim()))).length,sub:'1–5지부 · 수습/휴직 별도',tab:'지부현황',icon:'03'},
       {label:'행사',value:events.count,sub:'등록된 행사',tab:'행사관리',icon:'04'},
       {label:'업무',value:tasks.count,sub:'등록된 업무',tab:'업무관리',icon:'05'}
     ];
     const max=Math.max(1,...sections.map(x=>x.count||0));
-    const bars=sections.map(x=>'<button class="ops-chart-row" data-tab="'+E(x.name)+'" onclick="opsOpenTab(this.dataset.tab)"><span class="ops-chart-label">'+E(x.name)+'</span><span class="ops-chart-track"><i style="width:'+Math.max(x.count?3:0,(x.count/max)*100)+'%"></i></span><b>'+Number(x.count||0).toLocaleString()+'</b></button>').join('');
+    const bars=sections.map(x=>'<button class="ops-chart-row" data-tab="'+E(x.name)+'" onclick="opsOpenTab(this.dataset.tab)"><span class="ops-chart-label">'+E(x.name==='지부현황'?'소속 분류':x.name)+'</span><span class="ops-chart-track"><i style="width:'+Math.max(x.count?3:0,(x.count/max)*100)+'%"></i></span><b>'+Number(x.count||0).toLocaleString()+'</b></button>').join('');
     const statusHeader=tasks.headers.findIndex(h=>/상태|진행|status/i.test(h));
     const statuses={done:0,progress:0,waiting:0,other:0};
     if(statusHeader>=0)tasks.records.forEach(row=>{
@@ -684,6 +727,7 @@ async function opsRenderOverview(){
     content.innerHTML=
       '<div class="ops-overview-head"><div><div class="ops-overview-eyebrow">GMC · 29TH TERM</div><h3>운영 현황</h3></div></div>'+
       '<div class="ops-kpi-grid">'+kpis.map(x=>'<button class="ops-kpi-card" data-tab="'+x.tab+'" onclick="opsOpenTab(this.dataset.tab)"><span class="ops-kpi-icon">'+x.icon+'</span><span class="ops-kpi-label">'+x.label+'</span><strong>'+Number(x.value||0).toLocaleString()+'</strong><small>'+x.sub+'</small></button>').join('')+'</div>'+
+      '<div class="ops-dash-panel ops-overview-membership">'+opsMembershipBreakdown(membership)+'</div>'+
       '<div class="ops-overview-grid">'+
         '<section class="ops-dash-panel ops-chart-panel"><div class="ops-dash-title"><div><h4>분야별 등록 현황</h4><p>각 관리 탭에 등록된 항목 수</p></div></div><div class="ops-chart-list">'+bars+'</div></section>'+
         '<section class="ops-dash-panel ops-status-panel"><div class="ops-dash-title"><div><h4>업무 진행 현황</h4><p>업무관리의 상태 항목 기준</p></div><strong>'+tasks.count+'</strong></div><div class="ops-status-list">'+statusHtml+'</div></section>'+
@@ -1188,6 +1232,7 @@ async function opsRenderOrganization(){
   const ch=committee.headers||[],cr=committee.records||[],bh=branch.headers||[],br=branch.records||[];
   const memberSheet=sections.find(x=>x.name==='회원명단')||{headers:[],records:[]};
   const mh=memberSheet.headers||[],mr=memberSheet.records||[];
+  const membership=opsMembershipSummary(memberSheet);
   const summaryMemberNameIndex=mh.findIndex(h=>/성명|이름/.test(String(h||'')));
   const families=overview.families||[];
   const mkSheet=sections.find(x=>x.name==='MK 명단')||{headers:[],records:[]};
@@ -1205,16 +1250,12 @@ async function opsRenderOrganization(){
   const unitMovements=(overview.movements||[]).map(record=>({...record,unit:unitById.get(String(record.familyId))})).filter(x=>x.unit);
   const today=new Date().toISOString().slice(0,10);
   const activeSabbaticals=unitMovements.filter(x=>x.type==='안식년'&&x.startDate&&x.endDate&&x.startDate<=today&&x.endDate>=today);
-  const regionIdx=mh.findIndex(h=>/사역지역|지역/.test(String(h||'')));
-  const nameIdxForRegion=mh.findIndex(h=>/성명|이름/.test(String(h||'')));
-  const regionByName=new Map(mr.map(r=>[String(r.values[nameIdxForRegion]||'').trim(),String(r.values[regionIdx]||'').trim()||'미분류']));
-  const regionUnits=new Map();
-  units.forEach(u=>{const region=regionByName.get(u.head.name)||'미분류';if(region==='미분류')return;regionUnits.set(region,(regionUnits.get(region)||0)+1);});
+  const regionUnits=membership.regionUnits;
   const regionSummary=[...regionUnits.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ko'));
   const mapPlaces=[{name:'양곤',lat:16.8661,lon:96.1951},{name:'네피도',lat:19.7633,lon:96.0785},{name:'따웅우',lat:18.9429,lon:96.4341},{name:'만달레이',lat:21.9588,lon:96.0891},{name:'뻐떼인',lat:16.7792,lon:94.7321},{name:'국경지역',lat:16.6892,lon:98.5089}];
   const mapPoints=mapPlaces.map(p=>({...p,count:regionUnits.get(p.name)||0})).filter(p=>p.count>0);
   const mapSvg='<div class="org-region-map"><div id="orgRegionLeaflet" role="application" aria-label="미얀마 지역별 유닛 분포 지도"></div></div>';
-  const summaryHtml='<section class="org-summary"><div class="org-summary-head"><div><small>GMC ORGANIZATION SUMMARY</small><h3>선교부 현황 요약</h3></div><span>실시간 등록 데이터 기준</span></div><div class="org-summary-kpis"><article><small>전체 회원</small><strong>'+mr.filter(r=>String(r.values[summaryMemberNameIndex]||'').trim()).length+'</strong><span>명</span></article><article><small>전체 유닛</small><strong>'+units.length+'</strong><span>유닛</span></article><article><small>전체 MK</small><strong>'+mkCount+'</strong><span>명</span><div class="org-mk-breakdown"><span>미얀마 거주 <b>'+mkResidence.myanmar+'</b></span><span>해외 <b>'+mkResidence.overseas+'</b></span>'+(mkResidence.unknown?'<span>미기재 <b>'+mkResidence.unknown+'</b></span>':'')+'</div></article><article><small>현재 안식년</small><strong>'+activeSabbaticals.length+'</strong><span>유닛</span></article></div><div class="org-summary-bottom"><section><h4>지역별 유닛 현황</h4>'+(regionSummary.length?'<div class="org-region-list">'+regionSummary.map(([name,count])=>'<div><span>'+E(name)+(name==='미분류'&&unclassifiedUnits.length?' · '+unclassifiedUnits.map(u=>E(u.head.name)).join(', '):'')+'</span><b>'+count+' 유닛</b></div>').join('')+'</div>'+mapSvg:'<p>지역 정보가 등록되어 있지 않습니다.</p>')+'</section><section><h4>현재 안식년 중인 선교사</h4>'+(activeSabbaticals.length?'<div class="org-sabbatical-list">'+activeSabbaticals.sort((a,b)=>String(a.endDate).localeCompare(String(b.endDate))).map(x=>'<div><b>'+E(x.unit.head.name)+'</b><span>'+E(x.startDate)+' ~ '+E(x.endDate)+'까지</span></div>').join('')+'</div>':'<p>현재 안식년 중인 유닛이 없습니다.</p>')+'</section></div></section>';
+  const summaryHtml='<section class="org-summary"><div class="org-summary-head"><div><small>GMC ORGANIZATION SUMMARY</small><h3>선교부 현황 요약</h3></div><span>실시간 등록 데이터 기준</span></div><div class="org-summary-kpis"><article><small>전체 회원</small><strong>'+membership.totalMembers+'</strong><span>명</span></article><article><small>전체 유닛</small><strong>'+(membership.valid?membership.totalUnits:'—')+'</strong><span>유닛</span></article><article><small>전체 MK</small><strong>'+mkCount+'</strong><span>명</span><div class="org-mk-breakdown"><span>미얀마 거주 <b>'+mkResidence.myanmar+'</b></span><span>해외 <b>'+mkResidence.overseas+'</b></span>'+(mkResidence.unknown?'<span>미기재 <b>'+mkResidence.unknown+'</b></span>':'')+'</div></article><article><small>현재 안식년</small><strong>'+activeSabbaticals.length+'</strong><span>유닛</span></article></div>'+opsMembershipBreakdown(membership)+'<div class="org-summary-bottom"><section><h4>지역별 유닛 현황</h4>'+(regionSummary.length?'<div class="org-region-list">'+regionSummary.map(([name,count])=>'<div><span>'+E(name)+'</span><b>'+count+' 유닛</b></div>').join('')+'</div>'+(mapPoints.length?mapSvg:''):'<p>지역 정보가 등록되어 있지 않습니다.</p>')+'</section><section><h4>현재 안식년 중인 선교사</h4>'+(activeSabbaticals.length?'<div class="org-sabbatical-list">'+activeSabbaticals.sort((a,b)=>String(a.endDate).localeCompare(String(b.endDate))).map(x=>'<div><b>'+E(x.unit.head.name)+'</b><span>'+E(x.startDate)+' ~ '+E(x.endDate)+'까지</span></div>').join('')+'</div>':'<p>현재 안식년 중인 유닛이 없습니다.</p>')+'</section></div></section>';
   const memberBranchIndex=hrBranchIndex(mh);
   const memberRoleIndex=mh.findIndex(h=>/GMC.*직책|직책/.test(String(h||'')));
   const branchMembers=new Map();
@@ -1236,17 +1277,25 @@ async function opsRenderOrganization(){
   const branchIndex=bh.findIndex(h=>/지부|소속/.test(String(h||'')));
   const branchGroups=new Map();
   br.forEach(r=>{const key=String(branchIndex>=0?r.values[branchIndex]||'미분류':'전체 지부').trim()||'미분류';if(!branchGroups.has(key))branchGroups.set(key,[]);branchGroups.get(key).push(r);});
-  const branchCards=Array.from(branchGroups.entries()).sort((a,b)=>a[0].localeCompare(b[0],'ko')).map(([branchName,items],branchNo)=>{
-   const members=branchMembers.get(branchName)||[];
+  const regularNames=membership.regular.map(g=>g.branch);
+  const branchEntries=Array.from(branchGroups.entries()).sort((a,b)=>a[0].localeCompare(b[0],'ko'));
+  for(const name of membership.groups.keys())if(!branchGroups.has(name))branchEntries.push([name,[]]);
+  const makeBranchCard=([branchName,items],branchNo,isRegular)=>{
+   const members=branchMembers.get(branchName)||[],counts=membership.groups.get(branchName);
+   const countLabel=counts?counts.units+'유닛 · '+counts.members+'명':members.length+'명';
    const memberRows=members.length?members.map(m=>'<div class="org-branch-member-row"><b>'+E(m.name)+'</b><span>'+E(m.role||'직책 미입력')+'</span></div>').join(''):'<div class="org-branch-members-empty">회원명단에 등록된 소속 인원이 없습니다.</div>';
-   return '<section class="org-branch-card"><button type="button" class="org-branch-card-head org-branch-toggle" aria-expanded="false" onclick="opsToggleBranchMembers('+branchNo+')"><h4>'+E(branchName)+'</h4><span>'+members.length+'명 <i aria-hidden="true">＋</i></span></button><div class="org-branch-members" id="orgBranchMembers'+branchNo+'" hidden>'+memberRows+'</div><div class="org-branch-officers">'+items.map(r=>'<article class="org-branch-officer">'+bh.map((head,i)=>i===branchIndex?'':('<div class="org-branch-officer-field"><small>'+E(head)+'</small><b>'+E(r.values[i]||'—')+'</b></div>')).join('')+'<div class="org-branch-officer-actions"><button class="btn light ops-small-btn" onclick="opsOpenForm('+r.rowNumber+')">수정</button></div></article>').join('')+'</div></section>';
-  }).join('');
+   const officers=isRegular?'<div class="org-branch-officers">'+items.map(r=>'<article class="org-branch-officer">'+bh.map((head,i)=>i===branchIndex||/^(인원수|회원수|유닛수)$/.test(String(head).replace(/\s+/g,''))?'':('<div class="org-branch-officer-field"><small>'+E(head)+'</small><b>'+E(r.values[i]||'—')+'</b></div>')).join('')+'<div class="org-branch-officer-actions"><button class="btn light ops-small-btn" onclick="opsOpenForm('+r.rowNumber+')">수정</button></div></article>').join('')+'</div>':'';
+   return '<section class="org-branch-card'+(isRegular?'':' org-special-member-card')+'"><button type="button" class="org-branch-card-head org-branch-toggle" aria-expanded="false" onclick="opsToggleBranchMembers('+branchNo+')"><h4>'+E(branchName)+'</h4><span>'+countLabel+' <i aria-hidden="true">＋</i></span></button><div class="org-branch-members" id="orgBranchMembers'+branchNo+'" hidden>'+memberRows+'</div>'+officers+'</section>';
+  };
+  const branchCards=branchEntries.map((item,i)=>regularNames.includes(item[0])?makeBranchCard(item,i,true):'').join('');
+  const specialCards=branchEntries.map((item,i)=>!regularNames.includes(item[0])?makeBranchCard(item,i,false):'').join('');
   content.innerHTML=summaryHtml+'<div class="org-page-head"><h3>지역선교부 조직도</h3></div>'+
    '<div class="org-chart-root">'+leadersHtml+'</div>'+
    '<div class="org-chart-branches">'+coordinatorHtml+'</div>'+
    (research?'<section class="org-chart-group org-research-group"><h4>지역연구소 <span style="margin-left:8px;color:#74808b;font-size:12px;font-weight:500">전략 연구·자료화·네트워크</span></h4><div class="org-chart-items">'+line('지역연구소 소장',research.name||'')+(researchMembers.length?researchMembers.map(name=>line('위원',name)).join(''):'')+'</div></section>':'')+
    '<div class="org-page-head org-branch-head"><div><h3>지부 임원 리스트</h3></div></div>'+
-   (br.length?'<div class="org-branch-card-list">'+branchCards+'</div>':'<div class="ops-empty-inline">등록된 지부 임원 정보가 없습니다.</div>');
+   (branchCards?'<div class="org-branch-card-list">'+branchCards+'</div>':'<div class="ops-empty-inline">등록된 지부 임원 정보가 없습니다.</div>')+
+   (specialCards?'<div class="org-page-head org-branch-head"><div><h3>별도 회원 구분</h3></div></div><div class="org-branch-card-list">'+specialCards+'</div>':'');
   OPS_HEADERS=bh;OPS_RECORDS=br;
   const initRegionMap=()=>{
    const el=document.getElementById('orgRegionLeaflet');if(!el)return;
