@@ -695,7 +695,7 @@ async function opsRenderOverview(){
 }
 
 let HR_STATE={people:[],researchNames:new Set(),mk:[],mkHeaders:[],families:[],mode:'전체',branch:'전체',query:'',selected:null,sort:'name-asc'};
-const MEMBER_BRANCHES=['1지부','2지부','3지부','4지부','5지부','수습회원','기타회원'];
+const MEMBER_BRANCHES=['1지부','2지부','3지부','4지부','5지부','수습선교사','휴직'];
 function memberBranchOptions(value=''){
  const current=String(value??'');
  const branches=[...MEMBER_BRANCHES];
